@@ -2,11 +2,19 @@ import 'package:flutter/material.dart';
 import '../../constants/app_colors.dart';
 import '../../constants/app_constants.dart';
 import '../../constants/app_strings.dart';
+import '../../utils/leaderboard_calculator.dart';
 
 class LeaderboardSection extends StatelessWidget {
   final List<Map<String, dynamic>> leaderboard;
+  final LeaderboardSortMode sortMode;
+  final ValueChanged<LeaderboardSortMode> onToggleSortMode;
 
-  const LeaderboardSection({super.key, required this.leaderboard});
+  const LeaderboardSection({
+    super.key,
+    required this.leaderboard,
+    this.sortMode = LeaderboardSortMode.rating,
+    required this.onToggleSortMode,
+  });
 
   String _dotsForRank(int index) {
     if (index == 0) return AppConstants.rankDotsFirst;
@@ -21,17 +29,82 @@ class LeaderboardSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(24, 20, 24, 8),
-          child: Row(
+          padding: const EdgeInsets.fromLTRB(24, 14, 24, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(Icons.emoji_events, color: Colors.amber),
-              const SizedBox(width: 8),
-              Text(
-                AppStrings.leaderboardTitle,
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.textPrimary,
+              Row(
+                children: [
+                  const Icon(Icons.emoji_events, color: Colors.amber),
+                  const SizedBox(width: 8),
+                  Text(
+                    AppStrings.leaderboardTitle,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.textPrimary,
+                        ),
+                  ),
+                  const Spacer(),
+                  if (sortMode == LeaderboardSortMode.rating)
+                    Tooltip(
+                      message: AppStrings.ratingFormulaTooltip,
+                      triggerMode: TooltipTriggerMode.tap,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.chitBackground.withValues(alpha: 0.9),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AppColors.chitBorder),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.balance,
+                              size: 13,
+                              color: AppColors.textSecondary,
+                            ),
+                            SizedBox(width: 4),
+                            Text(
+                              AppStrings.ratingModeLabel,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                            SizedBox(width: 3),
+                            Icon(
+                              Icons.info_outline,
+                              size: 12,
+                              color: AppColors.textSecondary,
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  _SortFilterChip(
+                    label: AppStrings.sortByWins,
+                    icon: Icons.emoji_events_outlined,
+                    isSelected: sortMode == LeaderboardSortMode.wins,
+                    onTap: () => onToggleSortMode(LeaderboardSortMode.wins),
+                  ),
+                  const SizedBox(width: 8),
+                  _SortFilterChip(
+                    label: AppStrings.sortByWinrate,
+                    icon: Icons.percent,
+                    isSelected: sortMode == LeaderboardSortMode.winrate,
+                    onTap: () => onToggleSortMode(LeaderboardSortMode.winrate),
+                  ),
+                ],
               ),
             ],
           ),
@@ -40,7 +113,7 @@ class LeaderboardSection extends StatelessWidget {
           child: leaderboard.isEmpty
               ? const Center(child: Text(AppStrings.noMembersFound))
               : ListView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 84),
                   itemCount: leaderboard.length,
                   itemBuilder: (context, index) {
                     final data = leaderboard[index];
@@ -51,8 +124,29 @@ class LeaderboardSection extends StatelessWidget {
                     final double winrateNum = sessionsCount > 0
                         ? (winsCount / sessionsCount * 100)
                         : 0.0;
-                    final String winrateStr =
-                        '${winrateNum.toStringAsFixed(1)}%';
+                    final double ratingNum =
+                        (data['rating'] as double?) ??
+                            LeaderboardCalculator.computeObjectiveRating(
+                              wins: winsCount,
+                              games: sessionsCount,
+                            );
+
+                    final String primaryValue;
+                    final String primaryLabel;
+                    switch (sortMode) {
+                      case LeaderboardSortMode.wins:
+                        primaryValue = '$winsCount';
+                        primaryLabel = AppStrings.winsStatLabel;
+                        break;
+                      case LeaderboardSortMode.winrate:
+                        primaryValue = '${winrateNum.toStringAsFixed(1)}%';
+                        primaryLabel = AppStrings.winrateLabel;
+                        break;
+                      case LeaderboardSortMode.rating:
+                        primaryValue = ratingNum.toStringAsFixed(1);
+                        primaryLabel = AppStrings.ratingLabel;
+                        break;
+                    }
 
                     final Color rankColor;
                     if (index == 0) {
@@ -140,26 +234,33 @@ class LeaderboardSection extends StatelessWidget {
                         ),
                         subtitle: Padding(
                           padding: const EdgeInsets.only(top: 4.0),
-                          child: Row(
+                          child: Wrap(
+                            spacing: 12,
+                            runSpacing: 2,
                             children: [
-                              Expanded(
-                                child: Text(
-                                  AppStrings.gamesCount(sessionsCount),
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    color: AppColors.textSecondary,
-                                  ),
+                              Text(
+                                AppStrings.gamesCount(sessionsCount),
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: AppColors.textSecondary,
                                 ),
                               ),
-                              Expanded(
-                                child: Text(
+                              if (sortMode != LeaderboardSortMode.wins)
+                                Text(
                                   AppStrings.winsCount(winsCount),
                                   style: const TextStyle(
                                     fontSize: 13,
                                     color: AppColors.textSecondary,
                                   ),
                                 ),
-                              ),
+                              if (sortMode != LeaderboardSortMode.winrate)
+                                Text(
+                                  '${AppStrings.winrateLabel}: ${winrateNum.toStringAsFixed(1)}%',
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
                             ],
                           ),
                         ),
@@ -168,16 +269,16 @@ class LeaderboardSection extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             Text(
-                              winrateStr,
+                              primaryValue,
                               style: const TextStyle(
                                 fontSize: 18,
                                 color: AppColors.primaryBrick,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
-                            const Text(
-                              AppStrings.winrateLabel,
-                              style: TextStyle(
+                            Text(
+                              primaryLabel,
+                              style: const TextStyle(
                                 fontSize: 12,
                                 color: AppColors.textSecondary,
                               ),
@@ -190,6 +291,65 @@ class LeaderboardSection extends StatelessWidget {
                 ),
         ),
       ],
+    );
+  }
+}
+
+class _SortFilterChip extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  const _SortFilterChip({
+    required this.label,
+    required this.icon,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: isSelected
+          ? AppColors.primaryBrick
+          : AppColors.surfaceWhite.withValues(alpha: 0.92),
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color:
+                  isSelected ? AppColors.primaryBrick : AppColors.chitBorder,
+              width: 1.2,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                size: 14,
+                color: isSelected ? Colors.white : AppColors.textPrimary,
+              ),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: isSelected ? Colors.white : AppColors.textPrimary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

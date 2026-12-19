@@ -68,6 +68,14 @@ class AppStrings {
   static const String leaderboardTitle = 'Leaderboard';
   static const String noMembersFound = 'No members found.';
   static const String winrateLabel = 'Winrate';
+  static const String winsStatLabel = 'Wins';
+  static const String ratingLabel = 'Rating';
+  static const String ratingModeLabel = 'Objective Rating';
+  static const String sortByWins = 'Wins';
+  static const String sortByWinrate = 'Winrate';
+  static const String ratingFormulaTooltip =
+      'Formula: 8 × √Games + 25 × Σ(1 - 1/Players) + 40 × Winrate.\n'
+      'Rewards playing games, weights each win by table size, and factors in winrate.';
   static const String sessionsTitle = 'Sessions';
   static const String noSessionsRecorded = 'No sessions recorded yet.';
   static const String showMoreButton = 'Show more';
@@ -185,6 +193,39 @@ class AppStrings {
   static const String notificationsEnabledSuccess = 'Notifications enabled!';
   static const String testNotificationBody =
       'Your scouts report that notifications are working! Prepare your settlements.';
+
+  // -- FUNNY MAP CALLOUTS (PRE-GAME & POST-GAME) --
+
+  // Pre-game (shown from bottom vertex of the hex before the game)
+  static const String mapFirstGameEverMessage =
+      'Where it all began: The very first game!';
+  static String mapLeftBehindMessage(String names) =>
+      '$names left in the desert!';
+  static String mapEpicTableMessage(int playerCount) =>
+      'Epic $playerCount-player showdown!';
+
+  // Post-game (shown from top vertex of the hex after the game)
+  static List<String> mapFirstWinMessages(String winnerName) => [
+        "$winnerName's FIRST win!",
+        '1st victory for $winnerName!',
+        '$winnerName breaks the ice with a 1st win!',
+      ];
+  static String mapReclaimedThroneMessage(String newLeaderName) =>
+      '$newLeaderName reclaimed the throne!';
+  static List<String> mapDethronedMessages(
+    String oldLeaderName,
+    String newLeaderName,
+  ) =>
+      [
+        '$oldLeaderName was dethroned by $newLeaderName!',
+        'A new empire rises: $newLeaderName dethroned $oldLeaderName!',
+      ];
+  static String mapMultiWinStreakMessage(String winnerName, int streak) =>
+      'EMBARGO! $winnerName won $streak in a row!';
+  static String mapTwoWinStreakMessage(String winnerName) =>
+      '$winnerName is on a 2-win streak! Stop trading!';
+  static String mapComebackMessage(String winnerName, int prevLosses) =>
+      'Curse broken! $winnerName wins after $prevLosses losses!';
 
   // -- FUNNY NOTIFICATION TEMPLATES (NO EMOJIS) --
 

@@ -25,12 +25,23 @@ class GroupProvider extends ChangeNotifier {
   String? _listeningUserUid;
   final Set<String> _deliveredNotificationIds = {};
   final Set<String> _locallyReadNotificationIds = {};
+  LeaderboardSortMode _leaderboardSortMode = LeaderboardSortMode.rating;
 
   GroupModel? get activeGroup => _activeGroup;
   List<UserModel> get groupMembers => _groupMembers;
   List<SessionModel> get sessions => _sessions;
   List<NotificationModel> get notifications => _notifications;
   bool get isLoading => _isLoading;
+  LeaderboardSortMode get leaderboardSortMode => _leaderboardSortMode;
+
+  void toggleLeaderboardSortMode(LeaderboardSortMode mode) {
+    if (_leaderboardSortMode == mode) {
+      _leaderboardSortMode = LeaderboardSortMode.rating;
+    } else {
+      _leaderboardSortMode = mode;
+    }
+    notifyListeners();
+  }
 
   bool get hasUnreadNotifications {
     final uid = _listeningUserUid;
@@ -437,10 +448,11 @@ class GroupProvider extends ChangeNotifier {
     return success;
   }
 
-  List<Map<String, dynamic>> getLeaderboard() {
+  List<Map<String, dynamic>> getLeaderboard({LeaderboardSortMode? sortMode}) {
     return LeaderboardCalculator.calculateLeaderboard(
       members: _groupMembers,
       sessions: _sessions,
+      sortMode: sortMode ?? _leaderboardSortMode,
     );
   }
 
