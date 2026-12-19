@@ -21,7 +21,7 @@ class _NotificationBellButtonState extends State<NotificationBellButton> {
     final groupProvider = Provider.of<GroupProvider>(context);
     final permission = WebNotificationBridge.getPermissionStatus();
     final bool needsPermission = permission == 'default';
-    final int count = groupProvider.notifications.length;
+    final bool hasUnread = groupProvider.hasUnreadNotifications;
 
     return Stack(
       alignment: Alignment.center,
@@ -34,13 +34,14 @@ class _NotificationBellButtonState extends State<NotificationBellButton> {
           ),
           tooltip: AppStrings.notificationsTooltip,
           onPressed: () async {
+            groupProvider.markAllNotificationsAsRead();
             await showNotificationsDialog(context);
             if (mounted) {
               setState(() {});
             }
           },
         ),
-        if (needsPermission || count > 0)
+        if (needsPermission || hasUnread)
           Positioned(
             right: 10,
             top: 10,

@@ -9,6 +9,7 @@ class NotificationModel {
   final String type;
   final List<String> targetUids;
   final List<String> seenBy;
+  final List<String> readBy;
   final DateTime createdAt;
 
   NotificationModel({
@@ -20,6 +21,7 @@ class NotificationModel {
     required this.type,
     required this.targetUids,
     required this.seenBy,
+    this.readBy = const [],
     required this.createdAt,
   });
 
@@ -33,6 +35,7 @@ class NotificationModel {
       type: data['type'] ?? 'general',
       targetUids: List<String>.from(data['targetUids'] ?? []),
       seenBy: List<String>.from(data['seenBy'] ?? []),
+      readBy: List<String>.from(data['readBy'] ?? []),
       createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
     );
   }
@@ -46,6 +49,7 @@ class NotificationModel {
       'type': type,
       'targetUids': targetUids,
       'seenBy': seenBy,
+      'readBy': readBy,
       'createdAt': Timestamp.fromDate(createdAt),
     };
   }

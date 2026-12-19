@@ -24,12 +24,41 @@ class GroupProvider extends ChangeNotifier {
   StreamSubscription? _notificationsSubscription;
   String? _listeningUserUid;
   final Set<String> _deliveredNotificationIds = {};
+  final Set<String> _locallyReadNotificationIds = {};
 
   GroupModel? get activeGroup => _activeGroup;
   List<UserModel> get groupMembers => _groupMembers;
   List<SessionModel> get sessions => _sessions;
   List<NotificationModel> get notifications => _notifications;
   bool get isLoading => _isLoading;
+
+  bool get hasUnreadNotifications {
+    final uid = _listeningUserUid;
+    if (uid == null) return false;
+    final activeGroupId = _activeGroup?.id;
+    return _notifications.any((n) {
+      if (activeGroupId != null && n.groupId != activeGroupId) return false;
+      return !n.readBy.contains(uid) &&
+          !_locallyReadNotificationIds.contains(n.id);
+    });
+  }
+
+  Future<void> markAllNotificationsAsRead() async {
+    final uid = _listeningUserUid;
+    if (uid == null) return;
+    bool changed = false;
+    for (final n in _notifications) {
+      if (!n.readBy.contains(uid) &&
+          !_locallyReadNotificationIds.contains(n.id)) {
+        _locallyReadNotificationIds.add(n.id);
+        changed = true;
+      }
+    }
+    if (changed) {
+      notifyListeners();
+      await _notificationService.markAllAsRead(_notifications, uid);
+    }
+  }
 
   void startListeningToNotifications(String? userUid) {
     if (userUid == null || userUid.isEmpty) {

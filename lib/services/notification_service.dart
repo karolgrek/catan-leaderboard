@@ -31,6 +31,7 @@ class NotificationService {
         'type': type,
         'targetUids': targetUids,
         'seenBy': <String>[],
+        'readBy': <String>[],
         'createdAt': FieldValue.serverTimestamp(),
       });
     } catch (e) {
@@ -69,16 +70,34 @@ class NotificationService {
     List<NotificationModel> notifications,
     String userUid,
   ) async {
+    await _markFieldArrayUnion(notifications, 'seenBy', userUid,
+        (n) => !n.seenBy.contains(userUid));
+  }
+
+  Future<void> markAllAsRead(
+    List<NotificationModel> notifications,
+    String userUid,
+  ) async {
+    await _markFieldArrayUnion(notifications, 'readBy', userUid,
+        (n) => !n.readBy.contains(userUid));
+  }
+
+  Future<void> _markFieldArrayUnion(
+    List<NotificationModel> notifications,
+    String field,
+    String userUid,
+    bool Function(NotificationModel) shouldUpdate,
+  ) async {
     try {
       final WriteBatch batch = _firestore.batch();
       int count = 0;
       for (final notif in notifications) {
-        if (!notif.seenBy.contains(userUid)) {
+        if (shouldUpdate(notif)) {
           final ref = _firestore
               .collection(AppConstants.notificationsCollection)
               .doc(notif.id);
           batch.update(ref, {
-            'seenBy': FieldValue.arrayUnion([userUid]),
+            field: FieldValue.arrayUnion([userUid]),
           });
           count++;
         }
@@ -87,7 +106,7 @@ class NotificationService {
         await batch.commit();
       }
     } catch (e) {
-      debugPrint('Error marking all notifications as seen: $e');
+      debugPrint('Error updating $field on notifications: $e');
     }
   }
 
