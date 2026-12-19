@@ -6,6 +6,7 @@ class AppStrings {
   static const String appTagline = 'Track your settlements & victory points';
   static const String cancel = 'Cancel';
   static const String close = 'Close';
+  static const String delete = 'Delete';
   static const String remove = 'Remove';
   static const String saving = 'Saving...';
   static const String unknownSettler = 'Unknown Settler';
@@ -89,6 +90,12 @@ class AppStrings {
   static const String saveSessionFailedError = 'Failed to save session.';
 
   static const String editSessionDataTooltip = 'Edit Session Data';
+  static const String deleteSessionTooltip = 'Delete Session';
+  static const String deleteSessionTitle = 'Delete Session?';
+  static const String deleteSessionMessage =
+      'Are you sure you want to delete this session and all its rounds? This action cannot be undone.';
+  static const String sessionDeletedSuccess = 'Session deleted.';
+  static const String deleteSessionFailedError = 'Failed to delete session.';
   static const String finishActiveRoundFirstError =
       'Finish the active round first!';
   static const String sessionFinishedSuccess = 'Session finished!';
@@ -136,6 +143,12 @@ class AppStrings {
   static const String roundFinishedSuccess = 'Round finished successfully!';
   static const String roundUpdatedSuccess = 'Round updated!';
   static const String saveRoundFailedError = 'Failed to save round.';
+  static const String deleteRoundTooltip = 'Delete Round';
+  static const String deleteRoundTitle = 'Delete Round?';
+  static const String deleteRoundMessage =
+      'Are you sure you want to delete this round? This action cannot be undone.';
+  static const String roundDeletedSuccess = 'Round deleted.';
+  static const String deleteRoundFailedError = 'Failed to delete round.';
 
   static String saveUploadError(Object error) =>
       'Error saving/uploading: $error';

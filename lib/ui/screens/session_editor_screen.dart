@@ -7,6 +7,7 @@ import '../../models/session_model.dart';
 import '../../providers/group_provider.dart';
 import '../../utils/date_formatters.dart';
 import '../../utils/snackbar_helper.dart';
+import '../dialogs/confirm_delete_dialog.dart';
 
 class SessionEditorScreen extends StatefulWidget {
   final SessionModel? session;
@@ -99,6 +100,24 @@ class _SessionEditorScreenState extends State<SessionEditorScreen> {
               : AppStrings.newSessionTitle,
         ),
         actions: [
+          if (widget.session != null)
+            IconButton(
+              icon: const Icon(Icons.delete_outline),
+              tooltip: AppStrings.deleteSessionTooltip,
+              onPressed: () async {
+                final deleted = await confirmAndDeleteSession(
+                  context,
+                  groupProvider:
+                      Provider.of<GroupProvider>(context, listen: false),
+                  sessionId: widget.session!.id,
+                );
+                if (deleted && context.mounted) {
+                  Navigator.of(context)
+                    ..pop()
+                    ..pop();
+                }
+              },
+            ),
           IconButton(
             icon: const Icon(Icons.save),
             onPressed: _saveSession,

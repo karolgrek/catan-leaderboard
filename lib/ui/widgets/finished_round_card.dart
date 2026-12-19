@@ -4,6 +4,7 @@ import '../../constants/app_constants.dart';
 import '../../constants/app_strings.dart';
 import '../../models/session_model.dart';
 import '../../providers/group_provider.dart';
+import '../dialogs/confirm_delete_dialog.dart';
 import '../screens/round_editor_screen.dart';
 import 'round_photo_picker.dart';
 
@@ -186,14 +187,38 @@ class FinishedRoundCard extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              const Padding(
-                padding: EdgeInsets.only(top: 2.0),
-                child: Icon(
-                  Icons.edit_outlined,
-                  color: AppColors.textSecondary,
-                  size: 20,
-                ),
+              const SizedBox(width: 4),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.only(top: 2.0),
+                    child: Icon(
+                      Icons.edit_outlined,
+                      color: AppColors.textSecondary,
+                      size: 20,
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(
+                      Icons.delete_outline,
+                      color: AppColors.errorRed,
+                      size: 20,
+                    ),
+                    tooltip: AppStrings.deleteRoundTooltip,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 32,
+                      minHeight: 32,
+                    ),
+                    onPressed: () => confirmAndDeleteRound(
+                      context,
+                      groupProvider: groupProvider,
+                      sessionId: sessionId,
+                      roundId: round.id,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

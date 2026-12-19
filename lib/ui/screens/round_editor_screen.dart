@@ -9,6 +9,7 @@ import '../../models/session_model.dart';
 import '../../providers/group_provider.dart';
 import '../../services/storage_service.dart';
 import '../../utils/snackbar_helper.dart';
+import '../dialogs/confirm_delete_dialog.dart';
 import '../widgets/round_photo_picker.dart';
 
 class RoundEditorScreen extends StatefulWidget {
@@ -269,6 +270,21 @@ class _RoundEditorScreenState extends State<RoundEditorScreen> {
               ? AppStrings.finishRoundTitle
               : AppStrings.editRoundTitle,
         ),
+        actions: [
+          if (!_isLoading)
+            IconButton(
+              icon: const Icon(Icons.delete_outline),
+              tooltip: AppStrings.deleteRoundTooltip,
+              onPressed: () => confirmAndDeleteRound(
+                context,
+                groupProvider:
+                    Provider.of<GroupProvider>(context, listen: false),
+                sessionId: widget.sessionId,
+                roundId: widget.round.id,
+                popOnSuccess: true,
+              ),
+            ),
+        ],
       ),
       body: _isLoading
           ? const Center(

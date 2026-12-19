@@ -3,6 +3,7 @@ import '../../constants/app_colors.dart';
 import '../../constants/app_strings.dart';
 import '../../models/session_model.dart';
 import '../../providers/group_provider.dart';
+import '../dialogs/confirm_delete_dialog.dart';
 import '../screens/round_editor_screen.dart';
 
 class ActiveRoundCard extends StatelessWidget {
@@ -55,21 +56,38 @@ class ActiveRoundCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                IconButton(
-                  icon: const Icon(Icons.edit, color: AppColors.activeGreen),
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => RoundEditorScreen(
-                          sessionId: sessionId,
-                          round: activeRound,
-                          members: members,
-                          isFinishing: false,
-                        ),
+                Row(
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.edit, color: AppColors.activeGreen),
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => RoundEditorScreen(
+                              sessionId: sessionId,
+                              round: activeRound,
+                              members: members,
+                              isFinishing: false,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    IconButton(
+                      icon: const Icon(
+                        Icons.delete_outline,
+                        color: AppColors.errorRed,
                       ),
-                    );
-                  },
+                      tooltip: AppStrings.deleteRoundTooltip,
+                      onPressed: () => confirmAndDeleteRound(
+                        context,
+                        groupProvider: groupProvider,
+                        sessionId: sessionId,
+                        roundId: activeRound.id,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),

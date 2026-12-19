@@ -179,6 +179,14 @@ class GroupProvider extends ChangeNotifier {
     );
   }
 
+  Future<bool> deleteSession(String sessionId) async {
+    return await _dbService.deleteSession(sessionId);
+  }
+
+  Future<bool> deleteRound(String sessionId, String roundId) async {
+    return await _dbService.deleteRound(sessionId, roundId);
+  }
+
   Future<bool> addRound(
     String sessionId,
     List<String> roundPlayers,

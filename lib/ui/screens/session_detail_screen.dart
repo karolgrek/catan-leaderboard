@@ -9,6 +9,7 @@ import '../../utils/date_formatters.dart';
 import 'session_editor_screen.dart';
 import '../widgets/active_round_card.dart';
 import '../widgets/finished_round_card.dart';
+import '../dialogs/confirm_delete_dialog.dart';
 import '../dialogs/round_dialogs.dart';
 
 class SessionDetailScreen extends StatelessWidget {
@@ -57,6 +58,16 @@ class SessionDetailScreen extends StatelessWidget {
                     ),
                   );
                 },
+              ),
+              IconButton(
+                icon: const Icon(Icons.delete_outline),
+                tooltip: AppStrings.deleteSessionTooltip,
+                onPressed: () => confirmAndDeleteSession(
+                  context,
+                  groupProvider: groupProvider,
+                  sessionId: currentSession.id,
+                  popOnSuccess: true,
+                ),
               ),
               if (currentSession.isActive)
                 TextButton(

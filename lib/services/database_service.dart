@@ -278,6 +278,34 @@ class DatabaseService {
     }
   }
 
+  Future<bool> deleteRound(String sessionId, String roundId) async {
+    try {
+      DocumentReference docRef =
+          _firestore.collection(AppConstants.sessionsCollection).doc(sessionId);
+
+      return await _firestore.runTransaction((transaction) async {
+        DocumentSnapshot snapshot = await transaction.get(docRef);
+        if (!snapshot.exists) return false;
+
+        List<dynamic> currentRoundsMap = snapshot.get('rounds') ?? [];
+        List<Map<String, dynamic>> updatedRounds = [];
+
+        for (var r in currentRoundsMap) {
+          Map<String, dynamic> roundData = Map<String, dynamic>.from(r as Map);
+          if (roundData['id'] != roundId) {
+            updatedRounds.add(roundData);
+          }
+        }
+
+        transaction.update(docRef, {'rounds': updatedRounds});
+        return true;
+      });
+    } catch (e) {
+      debugPrint(e.toString());
+      return false;
+    }
+  }
+
   // -- SEEDING --
   Future<bool> seedTestUsersAndAddToGroup(String groupId) async {
     try {
