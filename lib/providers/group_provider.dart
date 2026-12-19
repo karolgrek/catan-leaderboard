@@ -26,7 +26,7 @@ class GroupProvider extends ChangeNotifier {
   final Set<String> _deliveredNotificationIds = {};
   final Set<String> _locallyReadNotificationIds = {};
   LeaderboardSortMode _leaderboardSortMode = LeaderboardSortMode.rating;
-  List<Map<String, dynamic>>? _cachedLeaderboard;
+  List<LeaderboardEntry>? _cachedLeaderboard;
   LeaderboardSortMode? _cachedLeaderboardSortMode;
 
   GroupModel? get activeGroup => _activeGroup;
@@ -464,7 +464,7 @@ class GroupProvider extends ChangeNotifier {
     return success;
   }
 
-  List<Map<String, dynamic>> getLeaderboard({LeaderboardSortMode? sortMode}) {
+  List<LeaderboardEntry> getLeaderboard({LeaderboardSortMode? sortMode}) {
     final effectiveMode = sortMode ?? _leaderboardSortMode;
     if (sortMode == null &&
         _cachedLeaderboard != null &&

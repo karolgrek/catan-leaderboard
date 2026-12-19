@@ -49,6 +49,24 @@ class RoundMilestonesBundle {
   bool get isEmpty => preGame.isEmpty && postGame.isEmpty;
 }
 
+class LeaderboardEntry {
+  final UserModel user;
+  final int sessionsPlayed;
+  final int wins;
+  final double winrate;
+  final double rating;
+
+  const LeaderboardEntry({
+    required this.user,
+    required this.sessionsPlayed,
+    required this.wins,
+    required this.winrate,
+    required this.rating,
+  });
+
+  double get winratePercent => winrate * 100.0;
+}
+
 class LeaderboardCalculator {
   static double computeObjectiveRating({
     required int wins,
@@ -61,7 +79,7 @@ class LeaderboardCalculator {
     return 8.0 * math.sqrt(games) + 25.0 * winBonus + 40.0 * winrate;
   }
 
-  static List<Map<String, dynamic>> calculateLeaderboard({
+  static List<LeaderboardEntry> calculateLeaderboard({
     required List<UserModel> members,
     required List<SessionModel> sessions,
     LeaderboardSortMode sortMode = LeaderboardSortMode.rating,
@@ -96,7 +114,7 @@ class LeaderboardCalculator {
       }
     }
 
-    final List<Map<String, dynamic>> leaderboard = members.map((member) {
+    final List<LeaderboardEntry> leaderboard = members.map((member) {
       final int games = gamesPlayed[member.uid] ?? 0;
       final int wins = winCounts[member.uid] ?? 0;
       final double winrate = games > 0 ? (wins / games) : 0.0;
@@ -105,59 +123,49 @@ class LeaderboardCalculator {
         games: games,
         weightedWins: weightedWins[member.uid] ?? 0.0,
       );
-      return {
-        'user': member,
-        'sessionsPlayed': games,
-        'wins': wins,
-        'winrate': winrate,
-        'rating': rating,
-      };
+      return LeaderboardEntry(
+        user: member,
+        sessionsPlayed: games,
+        wins: wins,
+        winrate: winrate,
+        rating: rating,
+      );
     }).toList();
 
     leaderboard.sort((a, b) {
-      final int aGames = a['sessionsPlayed'] as int;
-      final int aWins = a['wins'] as int;
-      final double aWinrate = a['winrate'] as double;
-      final double aRating = a['rating'] as double;
-
-      final int bGames = b['sessionsPlayed'] as int;
-      final int bWins = b['wins'] as int;
-      final double bWinrate = b['winrate'] as double;
-      final double bRating = b['rating'] as double;
-
       int primary;
       switch (sortMode) {
         case LeaderboardSortMode.wins:
-          primary = bWins.compareTo(aWins);
+          primary = b.wins.compareTo(a.wins);
           if (primary != 0) return primary;
-          final int wrCmp = bWinrate.compareTo(aWinrate);
+          final int wrCmp = b.winrate.compareTo(a.winrate);
           if (wrCmp != 0) return wrCmp;
-          return bGames.compareTo(aGames);
+          return b.sessionsPlayed.compareTo(a.sessionsPlayed);
 
         case LeaderboardSortMode.winrate:
-          primary = bWinrate.compareTo(aWinrate);
+          primary = b.winrate.compareTo(a.winrate);
           if (primary != 0) return primary;
-          final int wCmp = bWins.compareTo(aWins);
+          final int wCmp = b.wins.compareTo(a.wins);
           if (wCmp != 0) return wCmp;
-          return bGames.compareTo(aGames);
+          return b.sessionsPlayed.compareTo(a.sessionsPlayed);
 
         case LeaderboardSortMode.rating:
-          primary = bRating.compareTo(aRating);
+          primary = b.rating.compareTo(a.rating);
           if (primary != 0) return primary;
-          final int wCmp = bWins.compareTo(aWins);
+          final int wCmp = b.wins.compareTo(a.wins);
           if (wCmp != 0) return wCmp;
-          final int wrCmp = bWinrate.compareTo(aWinrate);
+          final int wrCmp = b.winrate.compareTo(a.winrate);
           if (wrCmp != 0) return wrCmp;
-          return bGames.compareTo(aGames);
+          return b.sessionsPlayed.compareTo(a.sessionsPlayed);
       }
     });
 
     return leaderboard;
   }
 
-  static UserModel? getTopLeader(List<Map<String, dynamic>> leaderboard) {
-    if (leaderboard.isNotEmpty && (leaderboard.first['wins'] as int) > 0) {
-      return leaderboard.first['user'] as UserModel;
+  static UserModel? getTopLeader(List<LeaderboardEntry> leaderboard) {
+    if (leaderboard.isNotEmpty && leaderboard.first.wins > 0) {
+      return leaderboard.first.user;
     }
     return null;
   }

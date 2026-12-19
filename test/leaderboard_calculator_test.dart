@@ -62,13 +62,13 @@ void main() {
     );
 
     expect(
-      board.map((e) => (e['user'] as UserModel).name).toList(),
+      board.map((e) => e.user.name).toList(),
       ['Smo', 'Ema', 'Filip', 'Krol', 'Dvd', 'New'],
     );
-    final dvdEntry = board.firstWhere((e) => (e['user'] as UserModel).uid == 'dvd');
-    final newEntry = board.firstWhere((e) => (e['user'] as UserModel).uid == 'new');
-    expect(dvdEntry['rating'] as double, greaterThan(20.0));
-    expect(newEntry['rating'], 0.0);
+    final dvdEntry = board.firstWhere((e) => e.user.uid == 'dvd');
+    final newEntry = board.firstWhere((e) => e.user.uid == 'new');
+    expect(dvdEntry.rating, greaterThan(20.0));
+    expect(newEntry.rating, 0.0);
   });
 
   test('wins mode sorts strictly by total wins descending', () {
@@ -79,7 +79,7 @@ void main() {
     );
 
     expect(
-      board.map((e) => (e['user'] as UserModel).name).toList(),
+      board.map((e) => e.user.name).toList(),
       ['Smo', 'Filip', 'Ema', 'Krol', 'Dvd'],
     );
   });
@@ -92,7 +92,7 @@ void main() {
     );
 
     expect(
-      board.map((e) => (e['user'] as UserModel).name).toList(),
+      board.map((e) => e.user.name).toList(),
       ['Ema', 'Smo', 'Filip', 'Krol', 'Dvd'],
     );
   });

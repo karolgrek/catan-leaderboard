@@ -5,7 +5,7 @@ import '../../constants/app_strings.dart';
 import '../../utils/leaderboard_calculator.dart';
 
 class LeaderboardSection extends StatelessWidget {
-  final List<Map<String, dynamic>> leaderboard;
+  final List<LeaderboardEntry> leaderboard;
   final LeaderboardSortMode sortMode;
   final ValueChanged<LeaderboardSortMode> onToggleSortMode;
 
@@ -116,20 +116,12 @@ class LeaderboardSection extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 84),
                   itemCount: leaderboard.length,
                   itemBuilder: (context, index) {
-                    final data = leaderboard[index];
-                    final user = data['user'];
-                    final int sessionsCount =
-                        data['sessionsPlayed'] as int? ?? 0;
-                    final int winsCount = data['wins'] as int? ?? 0;
-                    final double winrateNum = sessionsCount > 0
-                        ? (winsCount / sessionsCount * 100)
-                        : 0.0;
-                    final double ratingNum =
-                        (data['rating'] as double?) ??
-                            LeaderboardCalculator.computeObjectiveRating(
-                              wins: winsCount,
-                              games: sessionsCount,
-                            );
+                    final entry = leaderboard[index];
+                    final user = entry.user;
+                    final int sessionsCount = entry.sessionsPlayed;
+                    final int winsCount = entry.wins;
+                    final double winrateNum = entry.winratePercent;
+                    final double ratingNum = entry.rating;
 
                     final String primaryValue;
                     final String primaryLabel;

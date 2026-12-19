@@ -100,7 +100,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: Selector<
                       GroupProvider,
                       ({
-                        List<Map<String, dynamic>> leaderboard,
+                        List<LeaderboardEntry> leaderboard,
                         LeaderboardSortMode sortMode,
                       })>(
                     selector: (_, gp) => (
