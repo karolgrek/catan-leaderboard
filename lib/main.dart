@@ -55,14 +55,16 @@ class MyApp extends StatelessWidget {
             );
           }
           if (authProvider.isAuthenticated) {
-            return Consumer<GroupProvider>(
-              builder: (context, groupProvider, child) {
+            return Selector<GroupProvider, bool>(
+              selector: (_, groupProvider) => groupProvider.activeGroup != null,
+              builder: (context, hasActiveGroup, child) {
                 WidgetsBinding.instance.addPostFrameCallback((_) {
-                  groupProvider.startListeningToNotifications(
-                    authProvider.user?.uid,
-                  );
+                  Provider.of<GroupProvider>(
+                    context,
+                    listen: false,
+                  ).startListeningToNotifications(authProvider.user?.uid);
                 });
-                if (groupProvider.activeGroup != null) {
+                if (hasActiveGroup) {
                   return const HomeScreen();
                 }
                 return const GroupSelectionScreen();

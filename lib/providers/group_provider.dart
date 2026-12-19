@@ -26,6 +26,8 @@ class GroupProvider extends ChangeNotifier {
   final Set<String> _deliveredNotificationIds = {};
   final Set<String> _locallyReadNotificationIds = {};
   LeaderboardSortMode _leaderboardSortMode = LeaderboardSortMode.rating;
+  List<Map<String, dynamic>>? _cachedLeaderboard;
+  LeaderboardSortMode? _cachedLeaderboardSortMode;
 
   GroupModel? get activeGroup => _activeGroup;
   List<UserModel> get groupMembers => _groupMembers;
@@ -34,12 +36,18 @@ class GroupProvider extends ChangeNotifier {
   bool get isLoading => _isLoading;
   LeaderboardSortMode get leaderboardSortMode => _leaderboardSortMode;
 
+  void _invalidateLeaderboardCache() {
+    _cachedLeaderboard = null;
+    _cachedLeaderboardSortMode = null;
+  }
+
   void toggleLeaderboardSortMode(LeaderboardSortMode mode) {
     if (_leaderboardSortMode == mode) {
       _leaderboardSortMode = LeaderboardSortMode.rating;
     } else {
       _leaderboardSortMode = mode;
     }
+    _invalidateLeaderboardCache();
     notifyListeners();
   }
 
@@ -123,11 +131,13 @@ class GroupProvider extends ChangeNotifier {
     }
 
     _groupMembers = await _dbService.getUsersByIds(group.members);
+    _invalidateLeaderboardCache();
 
     _sessionsSubscription?.cancel();
     _sessionsSubscription =
         _dbService.getGroupSessions(group.id).listen((sessionsData) {
       _sessions = sessionsData;
+      _invalidateLeaderboardCache();
       notifyListeners();
     });
 
@@ -138,6 +148,7 @@ class GroupProvider extends ChangeNotifier {
   void clearActiveGroup() {
     _activeGroup = null;
     _sessionsSubscription?.cancel();
+    _invalidateLeaderboardCache();
     notifyListeners();
   }
 
@@ -448,16 +459,28 @@ class GroupProvider extends ChangeNotifier {
         await _dbService.seedTestUsersAndAddToGroup(_activeGroup!.id);
     if (success) {
       _groupMembers = await _dbService.getUsersByIds(_activeGroup!.members);
+      _invalidateLeaderboardCache();
     }
     return success;
   }
 
   List<Map<String, dynamic>> getLeaderboard({LeaderboardSortMode? sortMode}) {
-    return LeaderboardCalculator.calculateLeaderboard(
+    final effectiveMode = sortMode ?? _leaderboardSortMode;
+    if (sortMode == null &&
+        _cachedLeaderboard != null &&
+        _cachedLeaderboardSortMode == effectiveMode) {
+      return _cachedLeaderboard!;
+    }
+    final computed = LeaderboardCalculator.calculateLeaderboard(
       members: _groupMembers,
       sessions: _sessions,
-      sortMode: sortMode ?? _leaderboardSortMode,
+      sortMode: effectiveMode,
     );
+    if (sortMode == null) {
+      _cachedLeaderboard = computed;
+      _cachedLeaderboardSortMode = effectiveMode;
+    }
+    return computed;
   }
 
   @override

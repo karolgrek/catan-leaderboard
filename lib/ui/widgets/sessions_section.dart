@@ -20,6 +20,7 @@ class SessionsSection extends StatefulWidget {
   final List<SessionModel> sessions;
   final List<UserModel> members;
   final SessionsSheetState sheetState;
+  final double bottomInset;
   final ValueChanged<SessionsSheetState>? onStateChanged;
 
   const SessionsSection({
@@ -27,6 +28,7 @@ class SessionsSection extends StatefulWidget {
     required this.sessions,
     this.members = const [],
     this.sheetState = SessionsSheetState.half,
+    this.bottomInset = 0.0,
     this.onStateChanged,
   });
 
@@ -232,6 +234,7 @@ class _SessionsSectionState extends State<SessionsSection> {
                               sessions: sessions,
                               members: widget.members,
                               isFullScreen: _isFullScreen,
+                              bottomInset: widget.bottomInset,
                               onRequestExpand: widget.onStateChanged == null
                                   ? null
                                   : () => widget.onStateChanged!(
@@ -239,8 +242,12 @@ class _SessionsSectionState extends State<SessionsSection> {
                                       ),
                             )
                           : ListView.builder(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 16),
+                              padding: EdgeInsets.fromLTRB(
+                                16,
+                                0,
+                                16,
+                                widget.bottomInset + 16,
+                              ),
                               itemCount: displayedSessions.length +
                                   (hasMore && !_isExpanded && !_isFullScreen
                                       ? 1

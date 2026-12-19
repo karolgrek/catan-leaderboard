@@ -27,6 +27,7 @@ class CatanWorldMap extends StatefulWidget {
   final List<SessionModel> sessions;
   final List<UserModel> members;
   final bool isFullScreen;
+  final double bottomInset;
   final VoidCallback? onRequestExpand;
 
   const CatanWorldMap({
@@ -34,6 +35,7 @@ class CatanWorldMap extends StatefulWidget {
     required this.sessions,
     required this.members,
     this.isFullScreen = false,
+    this.bottomInset = 0.0,
     this.onRequestExpand,
   });
 
@@ -45,6 +47,95 @@ class _CatanWorldMapState extends State<CatanWorldMap> {
   final ScrollController _scrollController = ScrollController();
   _HexSpriteCache? _spriteCache;
   int _spriteGeneration = 0;
+
+  int? _dataSignature;
+  Map<String, String> _memberNamesByUid = const {};
+  Map<String, RoundMilestonesBundle> _milestones = const {};
+  _WorldLayout? _cachedLayout;
+  double? _cachedLayoutWidth;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncDerivedData();
+  }
+
+  @override
+  void didUpdateWidget(covariant CatanWorldMap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.sessions, widget.sessions) ||
+        !identical(oldWidget.members, widget.members)) {
+      _syncDerivedData();
+    }
+  }
+
+  void _syncDerivedData() {
+    final int nextSig = _computeDataSignature(widget.sessions, widget.members);
+    if (_dataSignature == nextSig) return;
+    _dataSignature = nextSig;
+    _memberNamesByUid = {
+      for (final m in widget.members) m.uid: m.name,
+    };
+    _milestones = widget.sessions.isEmpty
+        ? const {}
+        : LeaderboardCalculator.calculateRoundMilestones(
+            members: widget.members,
+            sessions: widget.sessions,
+          );
+    _cachedLayout = null;
+    _cachedLayoutWidth = null;
+  }
+
+  static int _computeDataSignature(
+    List<SessionModel> sessions,
+    List<UserModel> members,
+  ) {
+    return Object.hash(
+      Object.hashAll(members.map((m) => Object.hash(m.uid, m.name))),
+      Object.hashAll(
+        sessions.map(
+          (s) => Object.hash(
+            s.id,
+            s.date.millisecondsSinceEpoch,
+            s.isActive,
+            Object.hashAll(s.selectedPlayers),
+            Object.hashAll(
+              s.rounds.map(
+                (r) => Object.hash(
+                  r.id,
+                  r.winnerUid,
+                  r.isActive,
+                  r.notes,
+                  r.winnerPhotoUrl,
+                  r.boardPhotoUrl,
+                  r.partyPhotoUrl,
+                  Object.hashAll(r.players),
+                  Object.hashAll(r.expansions),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  _WorldLayout _obtainLayout(double viewportWidth) {
+    if (_cachedLayout != null &&
+        _cachedLayoutWidth != null &&
+        (viewportWidth - _cachedLayoutWidth!).abs() <= 0.5) {
+      return _cachedLayout!;
+    }
+    final built = _WorldLayout.build(
+      sessions: widget.sessions,
+      milestones: _milestones,
+      viewportWidth: viewportWidth,
+      dataSignature: _dataSignature ?? 0,
+    );
+    _cachedLayout = built;
+    _cachedLayoutWidth = viewportWidth;
+    return built;
+  }
 
   @override
   void didChangeDependencies() {
@@ -72,12 +163,8 @@ class _CatanWorldMapState extends State<CatanWorldMap> {
     super.dispose();
   }
 
-  String _memberName(String uid) {
-    for (final m in widget.members) {
-      if (m.uid == uid) return m.name;
-    }
-    return AppStrings.unknownSettler;
-  }
+  String _memberName(String uid) =>
+      _memberNamesByUid[uid] ?? AppStrings.unknownSettler;
 
   @override
   Widget build(BuildContext context) {
@@ -85,19 +172,10 @@ class _CatanWorldMapState extends State<CatanWorldMap> {
       return const Center(child: Text(AppStrings.noSessionsRecorded));
     }
 
-    final milestones = LeaderboardCalculator.calculateRoundMilestones(
-      members: widget.members,
-      sessions: widget.sessions,
-    );
-
     return LayoutBuilder(
       builder: (context, constraints) {
         final double viewportWidth = constraints.maxWidth;
-        final _WorldLayout layout = _WorldLayout.build(
-          sessions: widget.sessions,
-          milestones: milestones,
-          viewportWidth: viewportWidth,
-        );
+        final _WorldLayout layout = _obtainLayout(viewportWidth);
 
         return ClipRect(
           child: Stack(
@@ -121,7 +199,9 @@ class _CatanWorldMapState extends State<CatanWorldMap> {
               Positioned.fill(
                 child: SingleChildScrollView(
                   controller: _scrollController,
-                  padding: EdgeInsets.only(bottom: widget.isFullScreen ? 28 : 84),
+                  padding: EdgeInsets.only(
+                    bottom: widget.bottomInset + (widget.isFullScreen ? 28 : 84),
+                  ),
                   child: SizedBox(
                     width: viewportWidth,
                     height: layout.totalHeight,
@@ -702,6 +782,7 @@ class _WorldLayout {
     required List<SessionModel> sessions,
     required Map<String, RoundMilestonesBundle> milestones,
     required double viewportWidth,
+    required int dataSignature,
   }) {
     final double gridOriginX = viewportWidth / 2.0;
     final List<_SessionStopLayout> stops = [];
@@ -984,16 +1065,18 @@ class _WorldLayout {
           )
         : 260.0;
 
-    final int signature = Object.hashAll([
-      ...sessions.map((s) => Object.hash(s.id, s.rounds.length, s.isActive)),
-      ...milestones.entries.map(
-        (e) => Object.hash(
-          e.key,
-          Object.hashAll(e.value.preGame.map((m) => m.text)),
-          Object.hashAll(e.value.postGame.map((m) => m.text)),
+    final int signature = Object.hash(
+      dataSignature,
+      Object.hashAll(
+        milestones.entries.map(
+          (e) => Object.hash(
+            e.key,
+            Object.hashAll(e.value.preGame.map((m) => m.text)),
+            Object.hashAll(e.value.postGame.map((m) => m.text)),
+          ),
         ),
       ),
-    ]);
+    );
 
     return _WorldLayout(
       width: viewportWidth,
@@ -1428,36 +1511,40 @@ class _HexSpriteCache {
   }
 
   Future<void> _rasterizeAll() async {
-    final int imgW = (logicalWidth * dpr).ceil();
-    final int imgH = (logicalHeight * dpr).ceil();
-    final double sx = imgW / logicalWidth;
-    final double sy = imgH / logicalHeight;
+    try {
+      final int imgW = (logicalWidth * dpr).ceil();
+      final int imgH = (logicalHeight * dpr).ceil();
+      final double sx = imgW / logicalWidth;
+      final double sy = imgH / logicalHeight;
 
-    final entries = pictures.entries.toList();
-    final results = await Future.wait(
-      entries.map((entry) async {
-        final scaledRecorder = ui.PictureRecorder();
-        final scaledCanvas = Canvas(
-          scaledRecorder,
-          Rect.fromLTWH(0, 0, imgW.toDouble(), imgH.toDouble()),
-        );
-        scaledCanvas.scale(sx, sy);
-        scaledCanvas.drawPicture(entry.value);
-        final scaledPicture = scaledRecorder.endRecording();
-        final img = await scaledPicture.toImage(imgW, imgH);
-        scaledPicture.dispose();
-        return MapEntry(entry.key, img);
-      }),
-    );
+      final entries = pictures.entries.toList();
+      final results = await Future.wait(
+        entries.map((entry) async {
+          final scaledRecorder = ui.PictureRecorder();
+          final scaledCanvas = Canvas(
+            scaledRecorder,
+            Rect.fromLTWH(0, 0, imgW.toDouble(), imgH.toDouble()),
+          );
+          scaledCanvas.scale(sx, sy);
+          scaledCanvas.drawPicture(entry.value);
+          final scaledPicture = scaledRecorder.endRecording();
+          final img = await scaledPicture.toImage(imgW, imgH);
+          scaledPicture.dispose();
+          return MapEntry(entry.key, img);
+        }),
+      );
 
-    for (final entry in results) {
-      images[entry.key] = entry.value;
+      for (final entry in results) {
+        images[entry.key] = entry.value;
+      }
+      for (final pic in pictures.values) {
+        pic.dispose();
+      }
+      pictures.clear();
+      isRasterized = true;
+    } catch (_) {
+      // Keep the recorded ui.Picture fallback if rasterization is unavailable.
     }
-    for (final pic in pictures.values) {
-      pic.dispose();
-    }
-    pictures.clear();
-    isRasterized = true;
   }
 
   static Path _createPointyHexPath(double cx, double cy, double r) {
