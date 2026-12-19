@@ -10,9 +10,11 @@ class CatanHexBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(
-      painter: const _CatanHexMosaicPainter(),
-      child: child,
+    return RepaintBoundary(
+      child: CustomPaint(
+        painter: const _CatanHexMosaicPainter(),
+        child: child,
+      ),
     );
   }
 }

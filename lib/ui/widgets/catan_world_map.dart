@@ -1,5 +1,6 @@
 import 'dart:collection';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import '../../constants/app_colors.dart';
 import '../../constants/app_constants.dart';
@@ -22,7 +23,7 @@ const List<Color> _catanPawnColors = [
   Color(0xFF7D4EA3), // Catan Purple
 ];
 
-class CatanWorldMap extends StatelessWidget {
+class CatanWorldMap extends StatefulWidget {
   final List<SessionModel> sessions;
   final List<UserModel> members;
   final bool isFullScreen;
@@ -36,8 +37,43 @@ class CatanWorldMap extends StatelessWidget {
     this.onRequestExpand,
   });
 
+  @override
+  State<CatanWorldMap> createState() => _CatanWorldMapState();
+}
+
+class _CatanWorldMapState extends State<CatanWorldMap> {
+  final ScrollController _scrollController = ScrollController();
+  _HexSpriteCache? _spriteCache;
+  int _spriteGeneration = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final double targetDpr =
+        MediaQuery.devicePixelRatioOf(context).clamp(1.0, 3.0);
+    final double bucketDpr = (targetDpr * 2.0).round() / 2.0;
+    if (_spriteCache == null || _spriteCache!.dpr != bucketDpr) {
+      _spriteCache = _HexSpriteCacheRegistry.obtain(bucketDpr);
+      if (!_spriteCache!.isRasterized) {
+        final cache = _spriteCache!;
+        cache.ensureRasterized().then((_) {
+          if (!mounted || _spriteCache != cache) return;
+          setState(() {
+            _spriteGeneration++;
+          });
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
   String _memberName(String uid) {
-    for (final m in members) {
+    for (final m in widget.members) {
       if (m.uid == uid) return m.name;
     }
     return AppStrings.unknownSettler;
@@ -45,149 +81,169 @@ class CatanWorldMap extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (sessions.isEmpty) {
+    if (widget.sessions.isEmpty) {
       return const Center(child: Text(AppStrings.noSessionsRecorded));
     }
 
     final milestones = LeaderboardCalculator.calculateRoundMilestones(
-      members: members,
-      sessions: sessions,
+      members: widget.members,
+      sessions: widget.sessions,
     );
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final double viewportWidth = constraints.maxWidth;
         final _WorldLayout layout = _WorldLayout.build(
-          sessions: sessions,
+          sessions: widget.sessions,
           milestones: milestones,
           viewportWidth: viewportWidth,
         );
 
         return ClipRect(
-          child: SingleChildScrollView(
-            padding: EdgeInsets.only(bottom: isFullScreen ? 28 : 84),
-            child: SizedBox(
-              width: viewportWidth,
-              height: layout.totalHeight,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Positioned.fill(
+          child: Stack(
+            children: [
+              // Viewport-sized background canvas repaints via scrollController
+              // without rebuilding widgets or rasterizing offscreen map rows.
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: RepaintBoundary(
                     child: CustomPaint(
-                      painter: _CatanWorldPainter(layout: layout),
-                    ),
-                  ),
-                  const Positioned(
-                    left: 14,
-                    top: 10,
-                    child: _CompassBadge(),
-                  ),
-                  // Right-aligned Session Post-Game Callouts (top), Date Signpost (middle), and Pre-Game Callouts (bottom)
-                  for (final stop in layout.stops) ...[
-                    if (stop.postGameMilestones.isNotEmpty)
-                      Positioned(
-                        left: stop.rightRailLeft,
-                        top: stop.postGameTop,
-                        width: stop.rightRailWidth,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            for (int m = 0;
-                                m < stop.postGameMilestones.length;
-                                m++) ...[
-                              if (m > 0) const SizedBox(height: 5),
-                              ConstrainedBox(
-                                constraints: BoxConstraints(
-                                  maxWidth: stop.milestoneMaxWidth,
-                                ),
-                                child: _MilestoneCalloutBadge(
-                                  milestone: stop.postGameMilestones[m],
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    Positioned(
-                      left: stop.rightRailLeft,
-                      top: stop.dateTop,
-                      width: stop.rightRailWidth,
-                      child: Align(
-                        alignment: stop.alignDateLeft
-                            ? Alignment.centerLeft
-                            : Alignment.centerRight,
-                        child: _SessionSignpost(
-                          session: stop.session,
-                          onTap: () => _openSession(context, stop.session),
-                        ),
+                      painter: _CatanWorldPainter(
+                        layout: layout,
+                        scrollController: _scrollController,
+                        spriteCache: _spriteCache,
+                        spriteGeneration: _spriteGeneration,
                       ),
                     ),
-                    if (stop.preGameMilestones.isNotEmpty)
-                      Positioned(
-                        left: stop.rightRailLeft,
-                        top: stop.preGameTop,
-                        width: stop.rightRailWidth,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            for (int m = 0;
-                                m < stop.preGameMilestones.length;
-                                m++) ...[
-                              if (m > 0) const SizedBox(height: 5),
-                              ConstrainedBox(
-                                constraints: BoxConstraints(
-                                  maxWidth: stop.milestoneMaxWidth,
-                                ),
-                                child: _MilestoneCalloutBadge(
-                                  milestone: stop.preGameMilestones[m],
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                  ],
-                  // Round Catan Table Hex Nodes (painted above roads & callout connectors)
-                  for (final stop in layout.stops)
-                    for (final node in stop.roundNodes)
-                      Positioned(
-                        left: node.center.dx - _WorldLayout.nodeBoxWidth / 2,
-                        top: node.center.dy - _WorldLayout.nodeBoxHeight / 2,
-                        width: _WorldLayout.nodeBoxWidth,
-                        height: _WorldLayout.nodeBoxHeight,
-                        child: _CatanTableNode(
-                          session: stop.session,
-                          round: node.round,
-                          roundIndex: node.roundIndex,
-                          winnerName: node.round?.winnerUid != null
-                              ? _memberName(node.round!.winnerUid!)
-                              : null,
-                          playerCount: node.round != null
-                              ? node.round!.players.length
-                              : stop.session.selectedPlayers.length,
-                          winnerIndex: node.round?.winnerUid != null
-                              ? node.round!.players
-                                  .indexOf(node.round!.winnerUid!)
-                              : -1,
-                          onTap: () {
-                            if (node.round == null) {
-                              _openSession(context, stop.session);
-                            } else {
-                              _showRoundQuickPeek(
-                                context,
-                                stop.session,
-                                node.round!,
-                                node.roundIndex,
-                              );
-                            }
-                          },
-                        ),
-                      ),
-                ],
+                  ),
+                ),
               ),
-            ),
+              Positioned.fill(
+                child: SingleChildScrollView(
+                  controller: _scrollController,
+                  padding: EdgeInsets.only(bottom: widget.isFullScreen ? 28 : 84),
+                  child: SizedBox(
+                    width: viewportWidth,
+                    height: layout.totalHeight,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        const Positioned(
+                          left: 14,
+                          top: 10,
+                          child: _CompassBadge(),
+                        ),
+                        // Right-aligned Session Post-Game Callouts (top), Date Signpost (middle), and Pre-Game Callouts (bottom)
+                        for (final stop in layout.stops) ...[
+                          if (stop.postGameMilestones.isNotEmpty)
+                            Positioned(
+                              left: stop.rightRailLeft,
+                              top: stop.postGameTop,
+                              width: stop.rightRailWidth,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  for (int m = 0;
+                                      m < stop.postGameMilestones.length;
+                                      m++) ...[
+                                    if (m > 0) const SizedBox(height: 5),
+                                    ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        maxWidth: stop.milestoneMaxWidth,
+                                      ),
+                                      child: _MilestoneCalloutBadge(
+                                        milestone: stop.postGameMilestones[m],
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          Positioned(
+                            left: stop.rightRailLeft,
+                            top: stop.dateTop,
+                            width: stop.rightRailWidth,
+                            child: Align(
+                              alignment: stop.alignDateLeft
+                                  ? Alignment.centerLeft
+                                  : Alignment.centerRight,
+                              child: _SessionSignpost(
+                                session: stop.session,
+                                onTap: () => _openSession(context, stop.session),
+                              ),
+                            ),
+                          ),
+                          if (stop.preGameMilestones.isNotEmpty)
+                            Positioned(
+                              left: stop.rightRailLeft,
+                              top: stop.preGameTop,
+                              width: stop.rightRailWidth,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  for (int m = 0;
+                                      m < stop.preGameMilestones.length;
+                                      m++) ...[
+                                    if (m > 0) const SizedBox(height: 5),
+                                    ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        maxWidth: stop.milestoneMaxWidth,
+                                      ),
+                                      child: _MilestoneCalloutBadge(
+                                        milestone: stop.preGameMilestones[m],
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                        ],
+                        // Round Catan Table Hex Nodes (painted above roads & callout connectors)
+                        for (final stop in layout.stops)
+                          for (final node in stop.roundNodes)
+                            Positioned(
+                              left: node.center.dx -
+                                  _WorldLayout.nodeBoxWidth / 2,
+                              top: node.center.dy -
+                                  _WorldLayout.nodeBoxHeight / 2,
+                              width: _WorldLayout.nodeBoxWidth,
+                              height: _WorldLayout.nodeBoxHeight,
+                              child: _CatanTableNode(
+                                session: stop.session,
+                                round: node.round,
+                                roundIndex: node.roundIndex,
+                                winnerName: node.round?.winnerUid != null
+                                    ? _memberName(node.round!.winnerUid!)
+                                    : null,
+                                playerCount: node.round != null
+                                    ? node.round!.players.length
+                                    : stop.session.selectedPlayers.length,
+                                winnerIndex: node.round?.winnerUid != null
+                                    ? node.round!.players
+                                        .indexOf(node.round!.winnerUid!)
+                                    : -1,
+                                onTap: () {
+                                  if (node.round == null) {
+                                    _openSession(context, stop.session);
+                                  } else {
+                                    _showRoundQuickPeek(
+                                      context,
+                                      stop.session,
+                                      node.round!,
+                                      node.roundIndex,
+                                    );
+                                  }
+                                },
+                              ),
+                            ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         );
       },
@@ -449,7 +505,7 @@ class CatanWorldMap extends StatelessWidget {
                           builder: (_) => RoundEditorScreen(
                             sessionId: session.id,
                             round: round,
-                            members: members,
+                            members: widget.members,
                             isFinishing: false,
                           ),
                         ),
@@ -528,6 +584,36 @@ class _ConnectorLine {
   });
 }
 
+class _CachedConnector {
+  final Path dashedPath;
+  final Offset anchor;
+  final double minY;
+  final double maxY;
+
+  const _CachedConnector({
+    required this.dashedPath,
+    required this.anchor,
+    required this.minY,
+    required this.maxY,
+  });
+}
+
+class _CachedRoadSegment {
+  final Path path;
+  final Path shadowPath;
+  final List<Offset> joints;
+  final double minY;
+  final double maxY;
+
+  const _CachedRoadSegment({
+    required this.path,
+    required this.shadowPath,
+    required this.joints,
+    required this.minY,
+    required this.maxY,
+  });
+}
+
 class _RoundMilestoneEntry {
   final RoundMilestone milestone;
   final _RoundNodeLayout node;
@@ -581,6 +667,8 @@ class _WorldLayout {
   final List<_SessionStopLayout> stops;
   final List<List<Offset>> roadPolylines;
   final List<_ConnectorLine> connectors;
+  final List<_CachedRoadSegment> cachedRoads;
+  final List<_CachedConnector> cachedConnectors;
   final Set<_HexCell> occupiedRoundHexes;
 
   const _WorldLayout({
@@ -591,6 +679,8 @@ class _WorldLayout {
     required this.stops,
     required this.roadPolylines,
     required this.connectors,
+    required this.cachedRoads,
+    required this.cachedConnectors,
     required this.occupiedRoundHexes,
   });
 
@@ -913,8 +1003,74 @@ class _WorldLayout {
       stops: stops,
       roadPolylines: roadPolylines,
       connectors: connectors,
+      cachedRoads: _buildCachedRoads(roadPolylines),
+      cachedConnectors: _buildCachedConnectors(connectors),
       occupiedRoundHexes: occupiedRoundHexes,
     );
+  }
+
+  static List<_CachedRoadSegment> _buildCachedRoads(
+    List<List<Offset>> polylines,
+  ) {
+    final List<_CachedRoadSegment> segments = [];
+    for (final line in polylines) {
+      if (line.length < 2) continue;
+      final Path path = Path()..moveTo(line.first.dx, line.first.dy);
+      double minY = line.first.dy;
+      double maxY = line.first.dy;
+      final Set<Offset> uniqueJoints = {line.first};
+      for (int i = 1; i < line.length; i++) {
+        final pt = line[i];
+        path.lineTo(pt.dx, pt.dy);
+        if (pt.dy < minY) minY = pt.dy;
+        if (pt.dy > maxY) maxY = pt.dy;
+        uniqueJoints.add(pt);
+      }
+      segments.add(
+        _CachedRoadSegment(
+          path: path,
+          shadowPath: path.shift(const Offset(0, 2.0)),
+          joints: uniqueJoints.toList(growable: false),
+          minY: minY - 12.0,
+          maxY: maxY + 14.0,
+        ),
+      );
+    }
+    return segments;
+  }
+
+  static List<_CachedConnector> _buildCachedConnectors(
+    List<_ConnectorLine> connectors,
+  ) {
+    final List<_CachedConnector> cached = [];
+    for (final c in connectors) {
+      if (c.to.dx <= c.from.dx + 4.0) continue;
+      final Path raw = Path()..moveTo(c.from.dx, c.from.dy);
+      if (c.control != null) {
+        raw.quadraticBezierTo(c.control!.dx, c.control!.dy, c.to.dx, c.to.dy);
+      } else {
+        raw.lineTo(c.to.dx, c.to.dy);
+      }
+      final Path dashed = Path();
+      for (final metric in raw.computeMetrics()) {
+        double dist = 0.0;
+        while (dist < metric.length) {
+          final double end = math.min(dist + 5.0, metric.length);
+          dashed.addPath(metric.extractPath(dist, end), Offset.zero);
+          dist += 9.0;
+        }
+      }
+      final Rect bounds = raw.getBounds();
+      cached.add(
+        _CachedConnector(
+          dashedPath: dashed,
+          anchor: c.from,
+          minY: bounds.top - 6.0,
+          maxY: bounds.bottom + 6.0,
+        ),
+      );
+    }
+    return cached;
   }
 
   static int _lastRow(List<_SessionStopLayout> stops) {
@@ -1091,72 +1247,89 @@ class _WorldLayout {
 
 enum _HexTerrain { wood, sheep, wheat, brick, ore, desert }
 
-class _CatanWorldPainter extends CustomPainter {
-  final _WorldLayout layout;
+enum _HexSpriteKey {
+  wood,
+  sheepPos,
+  sheepNeg,
+  wheat,
+  brickPos,
+  brickNeg,
+  ore,
+  desertPos,
+  desertNeg,
+  roundOverlay,
+}
 
-  const _CatanWorldPainter({required this.layout});
+class _HexSpriteCacheRegistry {
+  static _HexSpriteCache? _cached;
+
+  static _HexSpriteCache obtain(double dpr) {
+    final existing = _cached;
+    if (existing != null && existing.dpr == dpr) {
+      return existing;
+    }
+    // Keep only the active DPR bucket to avoid accumulating bitmap memory.
+    final created = _HexSpriteCache(dpr: dpr);
+    _cached = created;
+    return created;
+  }
+}
+
+class _HexSpriteCache {
+  static const double _pad = 2.0;
+  static const double _hexR = _WorldLayout.hexRadius;
+  static const double _innerR = _hexR - 5.4;
+  static final double logicalWidth = _WorldLayout.hexWidth + _pad * 2;
+  static const double logicalHeight = _hexR * 2 + _pad * 2;
 
   static const Color _boardMatCream = Color(0xFFF6EFE1);
   static const Color _roundMatCream = Color(0xFFFFFCF3);
   static const Color _gridMortarTan = Color(0xFFC8AA82);
   static const Color _innerRimTan = Color(0xFFCBB08B);
 
-  int _cellHash(int col, int row) =>
-      ((col * 73856093) ^ (row * 19349663) ^ 0x5bd1e995) & 0x7fffffff;
+  final double dpr;
+  final Map<_HexSpriteKey, ui.Picture> pictures = {};
+  final Map<_HexSpriteKey, ui.Image> images = {};
+  Future<void>? _rasterizeFuture;
+  bool isRasterized = false;
 
-  _HexTerrain _terrainForCell(_HexCell cell) {
-    final int col = cell.col;
-    final int row = cell.row;
-    final int h = _cellHash(col, row);
-
-    // Balanced Catan land distribution across the entire map with strong neighbor variety
-    const List<_HexTerrain> bag = [
-      _HexTerrain.wood,
-      _HexTerrain.sheep,
-      _HexTerrain.wheat,
-      _HexTerrain.brick,
-      _HexTerrain.ore,
-      _HexTerrain.desert,
-      _HexTerrain.sheep,
-      _HexTerrain.wood,
-      _HexTerrain.wheat,
-      _HexTerrain.brick,
-      _HexTerrain.ore,
-      _HexTerrain.sheep,
-      _HexTerrain.wheat,
-      _HexTerrain.wood,
-      _HexTerrain.desert,
-      _HexTerrain.brick,
-      _HexTerrain.ore,
-      _HexTerrain.wheat,
-      _HexTerrain.wood,
-      _HexTerrain.sheep,
-    ];
-    final int idx =
-        ((col + 29) * 7 + (row + 31) * 11 + ((h >> 4) % 5)) % bag.length;
-    return bag[idx.abs()];
+  _HexSpriteCache({required this.dpr}) {
+    _recordAllPictures();
   }
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()..color = _boardMatCream,
-    );
-
-    _paintCatanHexTiles(canvas, size);
-    _paintCalloutConnectors(canvas);
-    _paintCatanRoads(canvas);
+  static _HexSpriteKey keyFor(_HexTerrain terrain, int seed) {
+    switch (terrain) {
+      case _HexTerrain.wood:
+        return _HexSpriteKey.wood;
+      case _HexTerrain.sheep:
+        return (seed & 1) == 0
+            ? _HexSpriteKey.sheepPos
+            : _HexSpriteKey.sheepNeg;
+      case _HexTerrain.wheat:
+        return _HexSpriteKey.wheat;
+      case _HexTerrain.brick:
+        return (seed & 2) == 0
+            ? _HexSpriteKey.brickPos
+            : _HexSpriteKey.brickNeg;
+      case _HexTerrain.ore:
+        return _HexSpriteKey.ore;
+      case _HexTerrain.desert:
+        return (seed & 1) == 0
+            ? _HexSpriteKey.desertPos
+            : _HexSpriteKey.desertNeg;
+    }
   }
 
-  void _paintCatanHexTiles(Canvas canvas, Size size) {
-    const double r = _WorldLayout.hexRadius;
-    const double innerR = r - 5.4;
-    final double w = _WorldLayout.hexWidth;
-    const double rowH = _WorldLayout.rowHeight;
-    final double originX = layout.gridOriginX;
+  void _recordAllPictures() {
+    final Offset center = Offset(logicalWidth / 2.0, logicalHeight / 2.0);
+    final Path outerHex = _createPointyHexPath(center.dx, center.dy, _hexR);
+    final Path innerHex = _createPointyHexPath(center.dx, center.dy, _innerR);
+    final Rect bounds = Rect.fromCircle(center: center, radius: _innerR + 2.0);
+    const double s = _innerR / 58.6;
 
-    final Paint matFillPaint = Paint()..style = PaintingStyle.fill;
+    final Paint matFillPaint = Paint()
+      ..style = PaintingStyle.fill
+      ..color = _boardMatCream;
     final Paint outerGridStroke = Paint()
       ..style = PaintingStyle.stroke
       ..color = _gridMortarTan
@@ -1166,98 +1339,144 @@ class _CatanWorldPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..color = _innerRimTan.withValues(alpha: 0.55)
       ..strokeWidth = 0.9;
-    final Paint roundGoldStroke = Paint()
-      ..style = PaintingStyle.stroke
-      ..color = const Color(0xFFD4A23E).withValues(alpha: 0.88)
-      ..strokeWidth = 1.8;
-    final Paint roundVeilPaint = Paint()
-      ..style = PaintingStyle.fill
-      ..color = _roundMatCream.withValues(alpha: 0.34);
 
-    final int maxRow = (size.height / rowH).ceil() + 1;
-    final int halfCols = ((size.width / 2.0) / w).ceil() + 2;
+    void recordTerrain(
+      _HexSpriteKey key,
+      void Function(Canvas canvas) drawScene,
+    ) {
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(
+        recorder,
+        Rect.fromLTWH(0, 0, logicalWidth, logicalHeight),
+      );
+      canvas.drawPath(outerHex, matFillPaint);
+      canvas.save();
+      canvas.clipPath(innerHex);
+      drawScene(canvas);
+      canvas.restore();
+      canvas.drawPath(innerHex, innerRimStroke);
+      canvas.drawPath(outerHex, outerGridStroke);
+      pictures[key] = recorder.endRecording();
+    }
 
-    for (int row = -1; row <= maxRow; row++) {
-      final double parityOffset = ((row & 1) == 1) ? w / 2.0 : 0.0;
-      final double cy = r + row * rowH;
+    recordTerrain(
+      _HexSpriteKey.wood,
+      (c) => _paintWoodScene(c, center, bounds, s),
+    );
+    recordTerrain(
+      _HexSpriteKey.sheepPos,
+      (c) => _paintSheepScene(c, center, bounds, s, 0),
+    );
+    recordTerrain(
+      _HexSpriteKey.sheepNeg,
+      (c) => _paintSheepScene(c, center, bounds, s, 1),
+    );
+    recordTerrain(
+      _HexSpriteKey.wheat,
+      (c) => _paintWheatScene(c, center, bounds, s),
+    );
+    recordTerrain(
+      _HexSpriteKey.brickPos,
+      (c) => _paintBrickScene(c, center, bounds, s, 0),
+    );
+    recordTerrain(
+      _HexSpriteKey.brickNeg,
+      (c) => _paintBrickScene(c, center, bounds, s, 2),
+    );
+    recordTerrain(
+      _HexSpriteKey.ore,
+      (c) => _paintOreScene(c, center, bounds, s),
+    );
+    recordTerrain(
+      _HexSpriteKey.desertPos,
+      (c) => _paintDesertScene(c, center, bounds, s, 0),
+    );
+    recordTerrain(
+      _HexSpriteKey.desertNeg,
+      (c) => _paintDesertScene(c, center, bounds, s, 1),
+    );
 
-      for (int col = -halfCols; col <= halfCols; col++) {
-        final double cx = originX + col * w + parityOffset;
-        if (cx < -w || cx > size.width + w) continue;
+    // Pre-render the round-hex rim, veil, and gold border as a single overlay sprite.
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(
+      recorder,
+      Rect.fromLTWH(0, 0, logicalWidth, logicalHeight),
+    );
+    final Path ring = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addPath(outerHex, Offset.zero)
+      ..addPath(innerHex, Offset.zero);
+    canvas.drawPath(ring, Paint()..color = _roundMatCream);
+    canvas.drawPath(
+      innerHex,
+      Paint()..color = _roundMatCream.withValues(alpha: 0.34),
+    );
+    canvas.drawPath(
+      innerHex,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..color = const Color(0xFFD4A23E).withValues(alpha: 0.88)
+        ..strokeWidth = 1.8,
+    );
+    canvas.drawPath(outerHex, outerGridStroke);
+    pictures[_HexSpriteKey.roundOverlay] = recorder.endRecording();
+  }
 
-        final cell = _HexCell(col, row);
-        final bool isRoundHex = layout.occupiedRoundHexes.contains(cell);
-        final _HexTerrain terrain = _terrainForCell(cell);
+  Future<void> ensureRasterized() {
+    if (isRasterized) return Future.value();
+    return _rasterizeFuture ??= _rasterizeAll();
+  }
 
-        final Path outerHex = _createPointyHexPath(cx, cy, r);
-        final Path innerHex = _createPointyHexPath(cx, cy, innerR);
+  Future<void> _rasterizeAll() async {
+    final int imgW = (logicalWidth * dpr).ceil();
+    final int imgH = (logicalHeight * dpr).ceil();
+    final double sx = imgW / logicalWidth;
+    final double sy = imgH / logicalHeight;
 
-        // 1. Die-cut cream cardboard tile base & shared tan grid border
-        matFillPaint.color = isRoundHex ? _roundMatCream : _boardMatCream;
-        canvas.drawPath(outerHex, matFillPaint);
-
-        // 2. Full-bleed Variation B screenprint scene clipped inside inner hex
-        final int seed = _cellHash(col, row);
-        canvas.save();
-        canvas.clipPath(innerHex);
-        _paintTileIllustration(
-          canvas: canvas,
-          center: Offset(cx, cy),
-          innerR: innerR,
-          terrain: terrain,
-          seed: seed,
+    final entries = pictures.entries.toList();
+    final results = await Future.wait(
+      entries.map((entry) async {
+        final scaledRecorder = ui.PictureRecorder();
+        final scaledCanvas = Canvas(
+          scaledRecorder,
+          Rect.fromLTWH(0, 0, imgW.toDouble(), imgH.toDouble()),
         );
-        if (isRoundHex) {
-          canvas.drawRect(
-            Rect.fromCircle(center: Offset(cx, cy), radius: innerR + 2.0),
-            roundVeilPaint,
-          );
-        }
-        canvas.restore();
+        scaledCanvas.scale(sx, sy);
+        scaledCanvas.drawPicture(entry.value);
+        final scaledPicture = scaledRecorder.endRecording();
+        final img = await scaledPicture.toImage(imgW, imgH);
+        scaledPicture.dispose();
+        return MapEntry(entry.key, img);
+      }),
+    );
 
-        // 3. Crisp inner mat bevel & outer tessellation line
-        canvas.drawPath(
-          innerHex,
-          isRoundHex ? roundGoldStroke : innerRimStroke,
-        );
-        canvas.drawPath(outerHex, outerGridStroke);
+    for (final entry in results) {
+      images[entry.key] = entry.value;
+    }
+    for (final pic in pictures.values) {
+      pic.dispose();
+    }
+    pictures.clear();
+    isRasterized = true;
+  }
+
+  static Path _createPointyHexPath(double cx, double cy, double r) {
+    final Path path = Path();
+    for (int i = 0; i < 6; i++) {
+      final double angle = (math.pi / 3) * i - (math.pi / 6);
+      final double x = cx + r * math.cos(angle);
+      final double y = cy + r * math.sin(angle);
+      if (i == 0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
       }
     }
+    path.close();
+    return path;
   }
 
-  void _paintTileIllustration({
-    required Canvas canvas,
-    required Offset center,
-    required double innerR,
-    required _HexTerrain terrain,
-    required int seed,
-  }) {
-    final Rect tileBounds = Rect.fromCircle(center: center, radius: innerR + 2);
-    final double s = innerR / 58.6;
-
-    switch (terrain) {
-      case _HexTerrain.wood:
-        _paintWoodScene(canvas, center, tileBounds, s);
-        break;
-      case _HexTerrain.sheep:
-        _paintSheepScene(canvas, center, tileBounds, s, seed);
-        break;
-      case _HexTerrain.wheat:
-        _paintWheatScene(canvas, center, tileBounds, s);
-        break;
-      case _HexTerrain.brick:
-        _paintBrickScene(canvas, center, tileBounds, s, seed);
-        break;
-      case _HexTerrain.ore:
-        _paintOreScene(canvas, center, tileBounds, s);
-        break;
-      case _HexTerrain.desert:
-        _paintDesertScene(canvas, center, tileBounds, s, seed);
-        break;
-    }
-  }
-
-  void _paintWoodScene(Canvas canvas, Offset c, Rect bounds, double s) {
+  static void _paintWoodScene(Canvas canvas, Offset c, Rect bounds, double s) {
     canvas.drawRect(
       bounds,
       Paint()
@@ -1326,7 +1545,7 @@ class _CatanWorldPainter extends CustomPainter {
     }
   }
 
-  void _paintSheepScene(
+  static void _paintSheepScene(
     Canvas canvas,
     Offset c,
     Rect bounds,
@@ -1389,7 +1608,7 @@ class _CatanWorldPainter extends CustomPainter {
     );
   }
 
-  void _drawScreenprintSheep({
+  static void _drawScreenprintSheep({
     required Canvas canvas,
     required Offset pos,
     required double s,
@@ -1466,7 +1685,7 @@ class _CatanWorldPainter extends CustomPainter {
     );
   }
 
-  void _paintWheatScene(Canvas canvas, Offset c, Rect bounds, double s) {
+  static void _paintWheatScene(Canvas canvas, Offset c, Rect bounds, double s) {
     canvas.drawRect(
       bounds,
       Paint()
@@ -1592,7 +1811,7 @@ class _CatanWorldPainter extends CustomPainter {
     }
   }
 
-  void _paintBrickScene(
+  static void _paintBrickScene(
     Canvas canvas,
     Offset c,
     Rect bounds,
@@ -1724,7 +1943,7 @@ class _CatanWorldPainter extends CustomPainter {
     }
   }
 
-  void _paintOreScene(Canvas canvas, Offset c, Rect bounds, double s) {
+  static void _paintOreScene(Canvas canvas, Offset c, Rect bounds, double s) {
     canvas.drawRect(
       bounds,
       Paint()
@@ -1836,7 +2055,7 @@ class _CatanWorldPainter extends CustomPainter {
     );
   }
 
-  void _paintDesertScene(
+  static void _paintDesertScene(
     Canvas canvas,
     Offset c,
     Rect bounds,
@@ -1966,111 +2185,216 @@ class _CatanWorldPainter extends CustomPainter {
       ..close();
     canvas.drawPath(foreShade, Paint()..color = const Color(0xFFC89D5F));
   }
+}
 
-  Path _createPointyHexPath(double cx, double cy, double r) {
-    final Path path = Path();
-    for (int i = 0; i < 6; i++) {
-      final double angle = (math.pi / 3) * i - (math.pi / 6);
-      final double x = cx + r * math.cos(angle);
-      final double y = cy + r * math.sin(angle);
-      if (i == 0) {
-        path.moveTo(x, y);
-      } else {
-        path.lineTo(x, y);
-      }
-    }
-    path.close();
-    return path;
+class _CatanWorldPainter extends CustomPainter {
+  final _WorldLayout layout;
+  final ScrollController scrollController;
+  final _HexSpriteCache? spriteCache;
+  final int spriteGeneration;
+
+  _CatanWorldPainter({
+    required this.layout,
+    required this.scrollController,
+    required this.spriteCache,
+    required this.spriteGeneration,
+  }) : super(repaint: scrollController);
+
+  static const Color _boardMatCream = Color(0xFFF6EFE1);
+  static final Paint _bgPaint = Paint()..color = _boardMatCream;
+  static final Paint _blitPaint = Paint()..filterQuality = FilterQuality.low;
+
+  static final Paint _connectorLinePaint = Paint()
+    ..color = AppColors.primaryBrick.withValues(alpha: 0.72)
+    ..strokeWidth = 2.0
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round;
+  static final Paint _connectorAnchorPaint = Paint()
+    ..color = AppColors.primaryBrick;
+
+  static final Paint _roadShadowPaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 10.5
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round
+    ..color = Colors.black.withValues(alpha: 0.16);
+  static final Paint _roadOutlinePaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 9.0
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round
+    ..color = const Color(0xFF5D2E14);
+  static final Paint _roadFillPaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 5.4
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round
+    ..color = const Color(0xFFD96932);
+  static final Paint _roadHighlightPaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.6
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round
+    ..color = const Color(0xFFF6CFA0).withValues(alpha: 0.85);
+  static final Paint _jointOuterPaint = Paint()..color = const Color(0xFF5D2E14);
+  static final Paint _jointInnerPaint = Paint()..color = const Color(0xFFF4D59E);
+
+  static const List<_HexTerrain> _terrainBag = [
+    _HexTerrain.wood,
+    _HexTerrain.sheep,
+    _HexTerrain.wheat,
+    _HexTerrain.brick,
+    _HexTerrain.ore,
+    _HexTerrain.desert,
+    _HexTerrain.sheep,
+    _HexTerrain.wood,
+    _HexTerrain.wheat,
+    _HexTerrain.brick,
+    _HexTerrain.ore,
+    _HexTerrain.sheep,
+    _HexTerrain.wheat,
+    _HexTerrain.wood,
+    _HexTerrain.desert,
+    _HexTerrain.brick,
+    _HexTerrain.ore,
+    _HexTerrain.wheat,
+    _HexTerrain.wood,
+    _HexTerrain.sheep,
+  ];
+
+  int _cellHash(int col, int row) =>
+      ((col * 73856093) ^ (row * 19349663) ^ 0x5bd1e995) & 0x7fffffff;
+
+  _HexTerrain _terrainForCell(_HexCell cell) {
+    final int col = cell.col;
+    final int row = cell.row;
+    final int h = _cellHash(col, row);
+    final int idx =
+        ((col + 29) * 7 + (row + 31) * 11 + ((h >> 4) % 5)) % _terrainBag.length;
+    return _terrainBag[idx.abs()];
   }
 
-  void _paintCalloutConnectors(Canvas canvas) {
-    final Paint linePaint = Paint()
-      ..color = AppColors.primaryBrick.withValues(alpha: 0.72)
-      ..strokeWidth = 2.0
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double scrollY =
+        (scrollController.hasClients && scrollController.positions.length == 1)
+            ? scrollController.offset
+            : 0.0;
 
-    final Paint anchorDot = Paint()..color = AppColors.primaryBrick;
+    canvas.drawRect(Offset.zero & size, _bgPaint);
 
-    for (final c in layout.connectors) {
-      if (c.to.dx <= c.from.dx + 4.0) continue;
-      final Path p = Path()..moveTo(c.from.dx, c.from.dy);
-      if (c.control != null) {
-        p.quadraticBezierTo(c.control!.dx, c.control!.dy, c.to.dx, c.to.dy);
-      } else {
-        p.lineTo(c.to.dx, c.to.dy);
-      }
-      for (final metric in p.computeMetrics()) {
-        double dist = 0.0;
-        while (dist < metric.length) {
-          final double end = math.min(dist + 5.0, metric.length);
-          canvas.drawPath(metric.extractPath(dist, end), linePaint);
-          dist += 9.0;
+    canvas.save();
+    canvas.translate(0.0, -scrollY);
+    _paintVisibleHexTiles(canvas, size, scrollY);
+    _paintVisibleConnectors(canvas, size.height, scrollY);
+    _paintVisibleRoads(canvas, size.height, scrollY);
+    canvas.restore();
+  }
+
+  void _paintVisibleHexTiles(Canvas canvas, Size size, double scrollY) {
+    final cache = spriteCache;
+    if (cache == null) return;
+
+    const double r = _WorldLayout.hexRadius;
+    final double w = _WorldLayout.hexWidth;
+    const double rowH = _WorldLayout.rowHeight;
+    final double originX = layout.gridOriginX;
+    final double spriteW = _HexSpriteCache.logicalWidth;
+    final double spriteH = _HexSpriteCache.logicalHeight;
+
+    // Cull strictly to visible rows (+ 1 row buffer on top and bottom).
+    final int minRow = ((scrollY - r) / rowH).floor() - 1;
+    final int maxRow = ((scrollY + size.height + r) / rowH).ceil() + 1;
+    final int halfCols = ((size.width / 2.0) / w).ceil() + 2;
+
+    for (int row = minRow; row <= maxRow; row++) {
+      final double parityOffset = ((row & 1) == 1) ? w / 2.0 : 0.0;
+      final double cy = r + row * rowH;
+
+      for (int col = -halfCols; col <= halfCols; col++) {
+        final double cx = originX + col * w + parityOffset;
+        if (cx < -w || cx > size.width + w) continue;
+
+        final cell = _HexCell(col, row);
+        final int seed = _cellHash(col, row);
+        final _HexTerrain terrain = _terrainForCell(cell);
+        final _HexSpriteKey spriteKey = _HexSpriteCache.keyFor(terrain, seed);
+
+        _drawSprite(canvas, cache, spriteKey, cx, cy, spriteW, spriteH);
+        if (layout.occupiedRoundHexes.contains(cell)) {
+          _drawSprite(
+            canvas,
+            cache,
+            _HexSpriteKey.roundOverlay,
+            cx,
+            cy,
+            spriteW,
+            spriteH,
+          );
         }
       }
-      canvas.drawCircle(c.from, 3.2, anchorDot);
     }
   }
 
-  void _paintCatanRoads(Canvas canvas) {
-    final Path roadPath = Path();
-    final Set<Offset> vertexJoints = {};
-
-    for (final line in layout.roadPolylines) {
-      if (line.length < 2) continue;
-      roadPath.moveTo(line.first.dx, line.first.dy);
-      vertexJoints.add(line.first);
-      for (int p = 1; p < line.length; p++) {
-        roadPath.lineTo(line[p].dx, line[p].dy);
-        vertexJoints.add(line[p]);
-      }
+  void _drawSprite(
+    Canvas canvas,
+    _HexSpriteCache cache,
+    _HexSpriteKey key,
+    double cx,
+    double cy,
+    double spriteW,
+    double spriteH,
+  ) {
+    final ui.Image? image = cache.images[key];
+    if (image != null) {
+      canvas.drawImageRect(
+        image,
+        Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+        Rect.fromCenter(center: Offset(cx, cy), width: spriteW, height: spriteH),
+        _blitPaint,
+      );
+      return;
     }
+    final ui.Picture? picture = cache.pictures[key];
+    if (picture != null) {
+      canvas.save();
+      canvas.translate(cx - spriteW / 2.0, cy - spriteH / 2.0);
+      canvas.drawPicture(picture);
+      canvas.restore();
+    }
+  }
 
-    canvas.drawPath(
-      roadPath.shift(const Offset(0, 2.0)),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 10.5
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round
-        ..color = Colors.black.withValues(alpha: 0.16),
-    );
+  void _paintVisibleConnectors(
+    Canvas canvas,
+    double viewportHeight,
+    double scrollY,
+  ) {
+    final double viewTop = scrollY - 12.0;
+    final double viewBottom = scrollY + viewportHeight + 12.0;
+    for (final c in layout.cachedConnectors) {
+      if (c.maxY < viewTop || c.minY > viewBottom) continue;
+      canvas.drawPath(c.dashedPath, _connectorLinePaint);
+      canvas.drawCircle(c.anchor, 3.2, _connectorAnchorPaint);
+    }
+  }
 
-    canvas.drawPath(
-      roadPath,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 9.0
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round
-        ..color = const Color(0xFF5D2E14),
-    );
-
-    canvas.drawPath(
-      roadPath,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 5.4
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round
-        ..color = const Color(0xFFD96932),
-    );
-
-    canvas.drawPath(
-      roadPath,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.6
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round
-        ..color = const Color(0xFFF6CFA0).withValues(alpha: 0.85),
-    );
-
-    final Paint jointOuter = Paint()..color = const Color(0xFF5D2E14);
-    final Paint jointInner = Paint()..color = const Color(0xFFF4D59E);
-    for (final v in vertexJoints) {
-      canvas.drawCircle(v, 4.2, jointOuter);
-      canvas.drawCircle(v, 2.2, jointInner);
+  void _paintVisibleRoads(
+    Canvas canvas,
+    double viewportHeight,
+    double scrollY,
+  ) {
+    final double viewTop = scrollY - 16.0;
+    final double viewBottom = scrollY + viewportHeight + 16.0;
+    for (final seg in layout.cachedRoads) {
+      if (seg.maxY < viewTop || seg.minY > viewBottom) continue;
+      canvas.drawPath(seg.shadowPath, _roadShadowPaint);
+      canvas.drawPath(seg.path, _roadOutlinePaint);
+      canvas.drawPath(seg.path, _roadFillPaint);
+      canvas.drawPath(seg.path, _roadHighlightPaint);
+      for (final v in seg.joints) {
+        canvas.drawCircle(v, 4.2, _jointOuterPaint);
+        canvas.drawCircle(v, 2.2, _jointInnerPaint);
+      }
     }
   }
 
@@ -2078,7 +2402,10 @@ class _CatanWorldPainter extends CustomPainter {
   bool shouldRepaint(covariant _CatanWorldPainter oldDelegate) {
     return oldDelegate.layout.signature != layout.signature ||
         oldDelegate.layout.width != layout.width ||
-        oldDelegate.layout.totalHeight != layout.totalHeight;
+        oldDelegate.layout.totalHeight != layout.totalHeight ||
+        oldDelegate.spriteCache != spriteCache ||
+        oldDelegate.spriteGeneration != spriteGeneration ||
+        oldDelegate.scrollController != scrollController;
   }
 }
 
@@ -2417,6 +2744,11 @@ class _CatanTableNode extends StatelessWidget {
                   child: Image.network(
                     winnerPhotoUrl,
                     fit: BoxFit.cover,
+                    cacheWidth: (54 * MediaQuery.devicePixelRatioOf(context))
+                        .round()
+                        .clamp(108, 180),
+                    filterQuality: FilterQuality.low,
+                    gaplessPlayback: true,
                     errorBuilder: (_, _, _) => const Icon(
                       Icons.person,
                       size: 24,
@@ -2435,13 +2767,15 @@ class _CatanTableNode extends StatelessWidget {
               child: Stack(
                 alignment: Alignment.center,
                 children: [
-                  CustomPaint(
-                    size: Size(tableSize, tableSize),
-                    painter: _CatanTablePainter(
-                      playerCount: playerCount,
-                      winnerIndex: winnerIndex,
-                      isActive: isActive,
-                      compact: hasWinnerPhoto,
+                  RepaintBoundary(
+                    child: CustomPaint(
+                      size: Size(tableSize, tableSize),
+                      painter: _CatanTablePainter(
+                        playerCount: playerCount,
+                        winnerIndex: winnerIndex,
+                        isActive: isActive,
+                        compact: hasWinnerPhoto,
+                      ),
                     ),
                   ),
                   if (hasOtherPhotos)
