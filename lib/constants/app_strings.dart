@@ -81,6 +81,15 @@ class AppStrings {
   static const String noSessionsRecorded = 'No sessions recorded yet.';
   static const String showMoreButton = 'Show more';
   static const String newSessionButton = 'New Session';
+  static const String worldMapViewTooltip = 'Catan World Map';
+  static const String listViewTooltip = 'List View';
+  static const String activeGameLabel = 'Playing...';
+  static const String openSessionButton = 'Open Session';
+  static const String openRoundButton = 'Open Round';
+  static const String editRoundButton = 'Edit Round';
+  static const String sessionNoRounds = 'No rounds yet';
+  static String roundNumberTitle(int n) => 'Round #$n';
+  static String roundWinnerCrownLabel(String name) => name;
 
   static String membersCount(int count) => '$count members';
   static String gamesCount(int count) => 'Games: $count';
