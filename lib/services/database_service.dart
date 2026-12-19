@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
@@ -10,13 +11,37 @@ class DatabaseService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
   // -- GROUPS --
+  Future<bool> _isInviteCodeTaken(String code) async {
+    final snap = await _firestore
+        .collection(AppConstants.groupsCollection)
+        .where('inviteCode', isEqualTo: code)
+        .limit(1)
+        .get();
+    return snap.docs.isNotEmpty;
+  }
+
+  Future<String> _generateUniqueSixDigitCode() async {
+    final rng = Random.secure();
+    for (int i = 0; i < 10; i++) {
+      final candidate = (100000 + rng.nextInt(900000)).toString();
+      if (!await _isInviteCodeTaken(candidate)) {
+        return candidate;
+      }
+    }
+    return (100000 + (DateTime.now().millisecondsSinceEpoch % 900000))
+        .toString();
+  }
+
   Future<GroupModel?> createGroup(String name, String creatorUid) async {
     try {
+      final String code = await _generateUniqueSixDigitCode();
+
       DocumentReference docRef =
           await _firestore.collection(AppConstants.groupsCollection).add({
         'name': name,
         'createdBy': creatorUid,
         'members': [creatorUid],
+        'inviteCode': code,
         'createdAt': FieldValue.serverTimestamp(),
       });
 
@@ -28,10 +53,38 @@ class DatabaseService {
     }
   }
 
-  Future<bool> joinGroup(String groupId, String userUid) async {
+  Future<void> ensureInviteCode(String groupId, String inviteCode) async {
     try {
+      await _firestore
+          .collection(AppConstants.groupsCollection)
+          .doc(groupId)
+          .update({'inviteCode': inviteCode});
+    } catch (e) {
+      debugPrint(e.toString());
+    }
+  }
+
+  Future<bool> joinGroup(String codeOrId, String userUid) async {
+    try {
+      final trimmed = codeOrId.trim();
+      if (trimmed.isEmpty) return false;
+
+      final query = await _firestore
+          .collection(AppConstants.groupsCollection)
+          .where('inviteCode', isEqualTo: trimmed)
+          .limit(1)
+          .get();
+
+      if (query.docs.isNotEmpty) {
+        await query.docs.first.reference.update({
+          'members': FieldValue.arrayUnion([userUid]),
+        });
+        return true;
+      }
+
+      // Fallback for legacy 20-character Firestore document IDs
       DocumentReference docRef =
-          _firestore.collection(AppConstants.groupsCollection).doc(groupId);
+          _firestore.collection(AppConstants.groupsCollection).doc(trimmed);
       DocumentSnapshot doc = await docRef.get();
       if (doc.exists) {
         await docRef.update({

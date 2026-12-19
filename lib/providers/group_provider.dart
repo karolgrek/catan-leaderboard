@@ -118,6 +118,10 @@ class GroupProvider extends ChangeNotifier {
     _isLoading = true;
     notifyListeners();
 
+    if (!group.hasPersistedInviteCode) {
+      _dbService.ensureInviteCode(group.id, group.inviteCode);
+    }
+
     _groupMembers = await _dbService.getUsersByIds(group.members);
 
     _sessionsSubscription?.cancel();

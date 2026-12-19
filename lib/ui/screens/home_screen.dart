@@ -45,12 +45,13 @@ class HomeScreen extends StatelessWidget {
           const NotificationBellButton(),
           IconButton(
             icon: const Icon(Icons.copy),
-            tooltip: AppStrings.copyGroupIdTooltip,
+            tooltip: AppStrings.copyGroupCodeTooltip(group.inviteCode),
             onPressed: () {
-              Clipboard.setData(ClipboardData(text: group.id));
+              final code = group.inviteCode;
+              Clipboard.setData(ClipboardData(text: code));
               SnackbarHelper.showSuccess(
                 context,
-                AppStrings.groupIdCopiedMessage,
+                AppStrings.groupCodeCopiedMessage(code),
               );
             },
           ),

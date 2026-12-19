@@ -46,13 +46,14 @@ class AppStrings {
       'You are not in any groups yet.\nCreate or Join one below!';
   static const String joinButton = 'Join';
   static const String createButton = 'Create';
-  static const String copyGroupIdTooltip = 'Copy Group ID';
-  static const String groupIdCopiedMessage = 'Group ID copied to clipboard!';
+  static String copyGroupCodeTooltip(String code) => 'Copy Invite Code: $code';
+  static String groupCodeCopiedMessage(String code) =>
+      'Invite code copied: $code';
 
   static const String joinGroupTitle = 'Join Group';
-  static const String groupIdLabel = 'Group ID';
-  static const String groupIdHint = 'Enter 20-character Group ID';
-  static const String emptyGroupIdError = 'Please enter a Group ID.';
+  static const String groupIdLabel = 'Group Code';
+  static const String groupIdHint = 'Enter 6-digit group code';
+  static const String emptyGroupIdError = 'Please enter a group code.';
   static const String joinedGroupSuccess =
       'Joined group! Select it from the list.';
   static const String joinGroupFailedError = 'Failed to join group.';
