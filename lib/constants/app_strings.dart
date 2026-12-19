@@ -83,6 +83,10 @@ class AppStrings {
   static const String newSessionButton = 'New Session';
   static const String worldMapViewTooltip = 'Catan World Map';
   static const String listViewTooltip = 'List View';
+  static const String collapseSessionsTooltip = 'Hide Sessions';
+  static const String expandSessionsTooltip = 'Expand Sessions';
+  static const String showSessionsTooltip = 'Show Sessions';
+  static const String splitSessionsTooltip = 'Split View';
   static const String activeGameLabel = 'Playing...';
   static const String openSessionButton = 'Open Session';
   static const String openRoundButton = 'Open Round';

@@ -10,8 +10,15 @@ import '../widgets/sessions_section.dart';
 import 'session_editor_screen.dart';
 import 'group_selection_screen.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  SessionsSheetState _sessionsState = SessionsSheetState.half;
 
   @override
   Widget build(BuildContext context) {
@@ -28,6 +35,11 @@ class HomeScreen extends StatelessWidget {
 
     final leaderboard = groupProvider.getLeaderboard();
     final sessions = groupProvider.sessions;
+    final members = groupProvider.groupMembers;
+    final bool isExpanded = _sessionsState == SessionsSheetState.expanded;
+    final bool isCollapsed = _sessionsState == SessionsSheetState.collapsed;
+    final double bottomSafe = MediaQuery.paddingOf(context).bottom;
+    final double collapsedHeight = SessionsSection.collapsedHeight + bottomSafe;
 
     return Scaffold(
       appBar: AppBar(
@@ -57,30 +69,77 @@ class HomeScreen extends StatelessWidget {
           ),
         ],
       ),
-      body: Column(
-        children: [
-          Expanded(
-            flex: 5,
-            child: LeaderboardSection(leaderboard: leaderboard),
-          ),
-          Expanded(
-            flex: 4,
-            child: SessionsSection(sessions: sessions),
-          ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const SessionEditorScreen()),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final double splitTop = constraints.maxHeight * (5 / 9);
+          final double sheetTop = switch (_sessionsState) {
+            SessionsSheetState.expanded => 0,
+            SessionsSheetState.half => splitTop,
+            SessionsSheetState.collapsed =>
+              constraints.maxHeight - collapsedHeight,
+          };
+          final double leaderboardBottom = isCollapsed
+              ? collapsedHeight
+              : constraints.maxHeight - splitTop;
+
+          return Stack(
+            children: [
+              AnimatedPositioned(
+                duration: const Duration(milliseconds: 280),
+                curve: Curves.easeInOutCubic,
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: leaderboardBottom,
+                child: LeaderboardSection(
+                  leaderboard: leaderboard,
+                  sortMode: groupProvider.leaderboardSortMode,
+                  onToggleSortMode: groupProvider.toggleLeaderboardSortMode,
+                ),
+              ),
+              AnimatedPositioned(
+                duration: const Duration(milliseconds: 280),
+                curve: Curves.easeInOutCubic,
+                top: sheetTop,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: SessionsSection(
+                  sessions: sessions,
+                  members: members,
+                  sheetState: _sessionsState,
+                  onStateChanged: (nextState) {
+                    setState(() {
+                      _sessionsState = nextState;
+                    });
+                  },
+                ),
+              ),
+            ],
           );
         },
-        icon: const Icon(Icons.add),
-        label: const Text(AppStrings.newSessionButton),
-        backgroundColor: Theme.of(context).colorScheme.primary,
-        foregroundColor: Colors.white,
       ),
+      floatingActionButton: isExpanded
+          ? null
+          : AnimatedPadding(
+              duration: const Duration(milliseconds: 280),
+              curve: Curves.easeInOutCubic,
+              padding: EdgeInsets.only(bottom: isCollapsed ? collapsedHeight : 0),
+              child: FloatingActionButton.extended(
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const SessionEditorScreen(),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.add),
+                label: const Text(AppStrings.newSessionButton),
+                backgroundColor: Theme.of(context).colorScheme.primary,
+                foregroundColor: Colors.white,
+              ),
+            ),
     );
   }
 }
