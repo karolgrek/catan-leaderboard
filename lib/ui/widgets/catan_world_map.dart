@@ -44,7 +44,11 @@ class CatanWorldMap extends StatefulWidget {
 }
 
 class _CatanWorldMapState extends State<CatanWorldMap> {
+  static const double _windowBucketSize = 250.0;
+  static const double _windowOverscan = 550.0;
+
   final ScrollController _scrollController = ScrollController();
+  final ValueNotifier<int> _windowBucketNotifier = ValueNotifier<int>(0);
   _HexSpriteCache? _spriteCache;
   int _spriteGeneration = 0;
 
@@ -57,7 +61,20 @@ class _CatanWorldMapState extends State<CatanWorldMap> {
   @override
   void initState() {
     super.initState();
+    _scrollController.addListener(_handleScroll);
     _syncDerivedData();
+  }
+
+  void _handleScroll() {
+    if (!_scrollController.hasClients ||
+        _scrollController.positions.length != 1) {
+      return;
+    }
+    final int nextBucket =
+        (_scrollController.offset / _windowBucketSize).floor();
+    if (nextBucket != _windowBucketNotifier.value) {
+      _windowBucketNotifier.value = nextBucket;
+    }
   }
 
   @override
@@ -159,7 +176,9 @@ class _CatanWorldMapState extends State<CatanWorldMap> {
 
   @override
   void dispose() {
+    _scrollController.removeListener(_handleScroll);
     _scrollController.dispose();
+    _windowBucketNotifier.dispose();
     super.dispose();
   }
 
@@ -175,6 +194,8 @@ class _CatanWorldMapState extends State<CatanWorldMap> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final double viewportWidth = constraints.maxWidth;
+        final double viewportHeight =
+            constraints.hasBoundedHeight ? constraints.maxHeight : 900.0;
         final _WorldLayout layout = _obtainLayout(viewportWidth);
 
         return ClipRect(
@@ -205,120 +226,164 @@ class _CatanWorldMapState extends State<CatanWorldMap> {
                   child: SizedBox(
                     width: viewportWidth,
                     height: layout.totalHeight,
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        const Positioned(
-                          left: 14,
-                          top: 10,
-                          child: _CompassBadge(),
-                        ),
-                        // Right-aligned Session Post-Game Callouts (top), Date Signpost (middle), and Pre-Game Callouts (bottom)
-                        for (final stop in layout.stops) ...[
-                          if (stop.postGameMilestones.isNotEmpty)
-                            Positioned(
-                              left: stop.rightRailLeft,
-                              top: stop.postGameTop,
-                              width: stop.rightRailWidth,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  for (int m = 0;
-                                      m < stop.postGameMilestones.length;
-                                      m++) ...[
-                                    if (m > 0) const SizedBox(height: 5),
-                                    ConstrainedBox(
-                                      constraints: BoxConstraints(
-                                        maxWidth: stop.milestoneMaxWidth,
+                    // Rebuild foreground overlays only when scrolling crosses a
+                    // 250px bucket, keeping offscreen nodes out of the widget tree.
+                    child: ValueListenableBuilder<int>(
+                      valueListenable: _windowBucketNotifier,
+                      builder: (context, bucket, _) {
+                        final double windowTop =
+                            bucket * _windowBucketSize - _windowOverscan;
+                        final double windowBottom =
+                            (bucket + 1) * _windowBucketSize +
+                                viewportHeight +
+                                _windowOverscan;
+                        final bool showCompass = windowTop <= 80.0;
+
+                        return Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            if (showCompass)
+                              const Positioned(
+                                key: ValueKey('compass'),
+                                left: 14,
+                                top: 10,
+                                child: _CompassBadge(),
+                              ),
+                            // Right-aligned Session Post-Game Callouts (top), Date Signpost (middle), and Pre-Game Callouts (bottom)
+                            for (final stop in layout.stops)
+                              if (stop.maxY >= windowTop &&
+                                  stop.minY <= windowBottom) ...[
+                                if (stop.postGameMilestones.isNotEmpty)
+                                  Positioned(
+                                    key: ValueKey('post_${stop.session.id}'),
+                                    left: stop.rightRailLeft,
+                                    top: stop.postGameTop,
+                                    width: stop.rightRailWidth,
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.end,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        for (int m = 0;
+                                            m < stop.postGameMilestones.length;
+                                            m++) ...[
+                                          if (m > 0) const SizedBox(height: 5),
+                                          ConstrainedBox(
+                                            constraints: BoxConstraints(
+                                              maxWidth: stop.milestoneMaxWidth,
+                                            ),
+                                            child: _MilestoneCalloutBadge(
+                                              milestone:
+                                                  stop.postGameMilestones[m],
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                Positioned(
+                                  key: ValueKey('date_${stop.session.id}'),
+                                  left: stop.rightRailLeft,
+                                  top: stop.dateTop,
+                                  width: stop.rightRailWidth,
+                                  child: Align(
+                                    alignment: stop.alignDateLeft
+                                        ? Alignment.centerLeft
+                                        : Alignment.centerRight,
+                                    child: _SessionSignpost(
+                                      session: stop.session,
+                                      onTap: () =>
+                                          _openSession(context, stop.session),
+                                    ),
+                                  ),
+                                ),
+                                if (stop.preGameMilestones.isNotEmpty)
+                                  Positioned(
+                                    key: ValueKey('pre_${stop.session.id}'),
+                                    left: stop.rightRailLeft,
+                                    top: stop.preGameTop,
+                                    width: stop.rightRailWidth,
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.end,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        for (int m = 0;
+                                            m < stop.preGameMilestones.length;
+                                            m++) ...[
+                                          if (m > 0) const SizedBox(height: 5),
+                                          ConstrainedBox(
+                                            constraints: BoxConstraints(
+                                              maxWidth: stop.milestoneMaxWidth,
+                                            ),
+                                            child: _MilestoneCalloutBadge(
+                                              milestone:
+                                                  stop.preGameMilestones[m],
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                              ],
+                            // Round Catan Table Hex Nodes (painted above roads & callout connectors)
+                            for (final stop in layout.stops)
+                              if (stop.maxY >= windowTop &&
+                                  stop.minY <= windowBottom)
+                                for (final node in stop.roundNodes)
+                                  if (node.center.dy +
+                                              _WorldLayout.nodeBoxHeight / 2 >=
+                                          windowTop &&
+                                      node.center.dy -
+                                              _WorldLayout.nodeBoxHeight / 2 <=
+                                          windowBottom)
+                                    Positioned(
+                                      key: ValueKey(
+                                        'node_${stop.session.id}_${node.round?.id ?? 'empty_${node.roundIndex}'}',
                                       ),
-                                      child: _MilestoneCalloutBadge(
-                                        milestone: stop.postGameMilestones[m],
+                                      left: node.center.dx -
+                                          _WorldLayout.nodeBoxWidth / 2,
+                                      top: node.center.dy -
+                                          _WorldLayout.nodeBoxHeight / 2,
+                                      width: _WorldLayout.nodeBoxWidth,
+                                      height: _WorldLayout.nodeBoxHeight,
+                                      child: _CatanTableNode(
+                                        session: stop.session,
+                                        round: node.round,
+                                        roundIndex: node.roundIndex,
+                                        winnerName:
+                                            node.round?.winnerUid != null
+                                                ? _memberName(
+                                                    node.round!.winnerUid!,
+                                                  )
+                                                : null,
+                                        playerCount: node.round != null
+                                            ? node.round!.players.length
+                                            : stop.session.selectedPlayers
+                                                .length,
+                                        winnerIndex:
+                                            node.round?.winnerUid != null
+                                                ? node.round!.players.indexOf(
+                                                    node.round!.winnerUid!,
+                                                  )
+                                                : -1,
+                                        onTap: () {
+                                          if (node.round == null) {
+                                            _openSession(context, stop.session);
+                                          } else {
+                                            _showRoundQuickPeek(
+                                              context,
+                                              stop.session,
+                                              node.round!,
+                                              node.roundIndex,
+                                            );
+                                          }
+                                        },
                                       ),
                                     ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                          Positioned(
-                            left: stop.rightRailLeft,
-                            top: stop.dateTop,
-                            width: stop.rightRailWidth,
-                            child: Align(
-                              alignment: stop.alignDateLeft
-                                  ? Alignment.centerLeft
-                                  : Alignment.centerRight,
-                              child: _SessionSignpost(
-                                session: stop.session,
-                                onTap: () => _openSession(context, stop.session),
-                              ),
-                            ),
-                          ),
-                          if (stop.preGameMilestones.isNotEmpty)
-                            Positioned(
-                              left: stop.rightRailLeft,
-                              top: stop.preGameTop,
-                              width: stop.rightRailWidth,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  for (int m = 0;
-                                      m < stop.preGameMilestones.length;
-                                      m++) ...[
-                                    if (m > 0) const SizedBox(height: 5),
-                                    ConstrainedBox(
-                                      constraints: BoxConstraints(
-                                        maxWidth: stop.milestoneMaxWidth,
-                                      ),
-                                      child: _MilestoneCalloutBadge(
-                                        milestone: stop.preGameMilestones[m],
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                        ],
-                        // Round Catan Table Hex Nodes (painted above roads & callout connectors)
-                        for (final stop in layout.stops)
-                          for (final node in stop.roundNodes)
-                            Positioned(
-                              left: node.center.dx -
-                                  _WorldLayout.nodeBoxWidth / 2,
-                              top: node.center.dy -
-                                  _WorldLayout.nodeBoxHeight / 2,
-                              width: _WorldLayout.nodeBoxWidth,
-                              height: _WorldLayout.nodeBoxHeight,
-                              child: _CatanTableNode(
-                                session: stop.session,
-                                round: node.round,
-                                roundIndex: node.roundIndex,
-                                winnerName: node.round?.winnerUid != null
-                                    ? _memberName(node.round!.winnerUid!)
-                                    : null,
-                                playerCount: node.round != null
-                                    ? node.round!.players.length
-                                    : stop.session.selectedPlayers.length,
-                                winnerIndex: node.round?.winnerUid != null
-                                    ? node.round!.players
-                                        .indexOf(node.round!.winnerUid!)
-                                    : -1,
-                                onTap: () {
-                                  if (node.round == null) {
-                                    _openSession(context, stop.session);
-                                  } else {
-                                    _showRoundQuickPeek(
-                                      context,
-                                      stop.session,
-                                      node.round!,
-                                      node.roundIndex,
-                                    );
-                                  }
-                                },
-                              ),
-                            ),
-                      ],
+                          ],
+                        );
+                      },
                     ),
                   ),
                 ),
@@ -716,6 +781,8 @@ class _SessionStopLayout {
   final double dateTop;
   final double postGameTop;
   final bool alignDateLeft;
+  final double minY;
+  final double maxY;
 
   const _SessionStopLayout({
     required this.session,
@@ -729,6 +796,8 @@ class _SessionStopLayout {
     required this.dateTop,
     required this.postGameTop,
     required this.alignDateLeft,
+    required this.minY,
+    required this.maxY,
   });
 }
 
@@ -1014,6 +1083,19 @@ class _WorldLayout {
         }
       }
 
+      final double roundsTopYBound =
+          roundNodes.first.center.dy - nodeBoxHeight / 2.0;
+      final double roundsBottomY =
+          roundNodes.last.center.dy + nodeBoxHeight / 2.0;
+      final double rightTopY = postGameMilestones.isNotEmpty
+          ? math.min(postGameTop, dateTop)
+          : dateTop;
+      final double rightBottomY = preGameMilestones.isNotEmpty
+          ? preGameTop + preHeight
+          : dateTop + 34.0;
+      final double stopMinY = math.min(roundsTopYBound, rightTopY) - 32.0;
+      final double stopMaxY = math.max(roundsBottomY, rightBottomY) + 32.0;
+
       stops.add(
         _SessionStopLayout(
           session: session,
@@ -1027,14 +1109,11 @@ class _WorldLayout {
           dateTop: dateTop,
           postGameTop: postGameTop,
           alignDateLeft: alignDateLeft,
+          minY: stopMinY,
+          maxY: stopMaxY,
         ),
       );
 
-      final double roundsBottomY =
-          roundNodes.last.center.dy + nodeBoxHeight / 2.0;
-      final double rightBottomY = preGameMilestones.isNotEmpty
-          ? preGameTop + preHeight
-          : dateTop + 34.0;
       prevBottomY = math.max(roundsBottomY, rightBottomY);
 
       if (sIdx < sessions.length - 1) {
@@ -2562,11 +2641,10 @@ class _SessionSignpost extends StatelessWidget {
                   : AppColors.chitBorder,
               width: session.isActive ? 1.5 : 1.2,
             ),
-            boxShadow: [
+            boxShadow: const [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.09),
-                blurRadius: 6,
-                offset: const Offset(0, 2),
+                color: Color(0x1C000000),
+                offset: Offset(0, 1.5),
               ),
             ],
           ),
@@ -2673,11 +2751,10 @@ class _MilestoneCalloutBadge extends StatelessWidget {
           ),
           boxShadow: isSubtle
               ? null
-              : [
+              : const [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.08),
-                    blurRadius: 5,
-                    offset: const Offset(0, 2),
+                    color: Color(0x18000000),
+                    offset: Offset(0, 1.5),
                   ),
                 ],
         ),
@@ -2758,11 +2835,10 @@ class _CatanTableNode extends StatelessWidget {
                     color: AppColors.rankGold,
                     width: 1.3,
                   ),
-                  boxShadow: [
+                  boxShadow: const [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.12),
-                      blurRadius: 4,
-                      offset: const Offset(0, 1),
+                      color: Color(0x1E000000),
+                      offset: Offset(0, 1.5),
                     ),
                   ],
                 ),
@@ -2818,11 +2894,11 @@ class _CatanTableNode extends StatelessWidget {
                   borderRadius: BorderRadius.circular(14),
                   color: AppColors.chitBackground,
                   border: Border.all(color: AppColors.rankGold, width: 2.2),
-                  boxShadow: [
+                  boxShadow: const [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.22),
-                      blurRadius: 6,
-                      offset: const Offset(0, 2),
+                      color: Color(0x30000000),
+                      blurRadius: 3,
+                      offset: Offset(0, 2),
                     ),
                   ],
                 ),
@@ -2906,125 +2982,136 @@ class _CatanTablePainter extends CustomPainter {
     this.compact = false,
   });
 
+  static final List<Offset> _unitHexPoints = List<Offset>.generate(6, (i) {
+    final double a = (math.pi / 3) * i - (math.pi / 6);
+    return Offset(math.cos(a), math.sin(a));
+  }, growable: false);
+
+  static final List<Offset> _miniRingDirs = List<Offset>.generate(6, (i) {
+    final double a = (math.pi / 3) * i;
+    return Offset(math.cos(a), math.sin(a));
+  }, growable: false);
+
+  static final Paint _activeHaloPaint = Paint()
+    ..color = AppColors.activeGreen.withValues(alpha: 0.25);
+  static final Paint _tableShadowPaint = Paint()
+    ..color = Colors.black.withValues(alpha: 0.16);
+  static final Paint _boardWoodPaint = Paint()
+    ..color = const Color(0xFF704224);
+  static final Paint _borderActivePaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.5
+    ..color = AppColors.activeGreen;
+  static final Paint _borderWoodPaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.5
+    ..color = const Color(0xFFE5C48D);
+  static final Paint _seaPaint = Paint()..color = const Color(0xFF4F92B3);
+  static final List<Paint> _miniHexPaints = [
+    Paint()..color = AppColors.wheatGold,
+    Paint()..color = AppColors.forestPine,
+    Paint()..color = AppColors.sheepGreen,
+    Paint()..color = AppColors.wheatGold,
+    Paint()..color = AppColors.primaryBrick,
+    Paint()..color = AppColors.oreSlate,
+    Paint()..color = AppColors.terracottaClay,
+  ];
+  static final Paint _winnerHaloPaint = Paint()
+    ..color = AppColors.rankGold.withValues(alpha: 0.45);
+  static final Paint _pawnShadowPaint = Paint()
+    ..color = Colors.black.withValues(alpha: 0.24);
+  static final Paint _winnerStrokePaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 0.85
+    ..color = AppColors.rankGold;
+  static final Paint _pawnStrokePaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 0.85
+    ..color = Colors.black87;
+  static final List<Paint> _pawnFillPaints = _catanPawnColors
+      .map((c) => Paint()..color = c)
+      .toList(growable: false);
+
   @override
   void paint(Canvas canvas, Size size) {
     final Offset center = Offset(size.width / 2, size.height / 2);
     final double tableRadius = compact ? 14.5 : 17.0;
 
     if (isActive) {
-      canvas.drawCircle(
-        center,
-        tableRadius + 5,
-        Paint()..color = AppColors.activeGreen.withValues(alpha: 0.25),
-      );
+      canvas.drawCircle(center, tableRadius + 5, _activeHaloPaint);
     } else {
       canvas.drawCircle(
         center + const Offset(0, 1.5),
         tableRadius + 1,
-        Paint()..color = Colors.black.withValues(alpha: 0.16),
+        _tableShadowPaint,
       );
     }
 
     final Path outerHex = _hexPath(center, tableRadius);
-    canvas.drawPath(outerHex, Paint()..color = const Color(0xFF704224));
+    canvas.drawPath(outerHex, _boardWoodPaint);
     canvas.drawPath(
       outerHex,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5
-        ..color = isActive ? AppColors.activeGreen : const Color(0xFFE5C48D),
+      isActive ? _borderActivePaint : _borderWoodPaint,
     );
 
-    final Path seaHex = _hexPath(center, tableRadius - 2.4);
-    canvas.drawPath(seaHex, Paint()..color = const Color(0xFF4F92B3));
+    canvas.drawPath(_hexPath(center, tableRadius - 2.4), _seaPaint);
 
     final double miniR = compact ? 3.7 : 4.3;
-    final List<Color> hexColors = [
-      AppColors.wheatGold,
-      AppColors.forestPine,
-      AppColors.sheepGreen,
-      AppColors.wheatGold,
-      AppColors.primaryBrick,
-      AppColors.oreSlate,
-      AppColors.terracottaClay,
-    ];
-
-    canvas.drawPath(_hexPath(center, miniR), Paint()..color = hexColors[0]);
+    final double ringDist = miniR * 1.72;
+    canvas.drawPath(_hexPath(center, miniR), _miniHexPaints[0]);
     for (int i = 0; i < 6; i++) {
-      final double a = (math.pi / 3) * i;
+      final dir = _miniRingDirs[i];
       final Offset hc = Offset(
-        center.dx + (miniR * 1.72) * math.cos(a),
-        center.dy + (miniR * 1.72) * math.sin(a),
+        center.dx + ringDist * dir.dx,
+        center.dy + ringDist * dir.dy,
       );
       canvas.drawPath(
         _hexPath(hc, miniR * 0.92),
-        Paint()..color = hexColors[(i + 1) % hexColors.length],
+        _miniHexPaints[(i + 1) % _miniHexPaints.length],
       );
     }
 
     final int count = playerCount.clamp(0, 7);
     final double pawnRingRadius = tableRadius + (compact ? 6.6 : 7.4);
+    final double s = compact ? 0.88 : 1.0;
+
     for (int i = 0; i < count; i++) {
       final double angle = (2 * math.pi * i / count) - (math.pi / 2);
       final Offset pawnPos = Offset(
         center.dx + pawnRingRadius * math.cos(angle),
         center.dy + pawnRingRadius * math.sin(angle),
       );
-      final Color pawnColor = _catanPawnColors[i % _catanPawnColors.length];
+      final Paint pawnFill = _pawnFillPaints[i % _pawnFillPaints.length];
       final bool isWinner = i == winnerIndex;
+      final Paint pawnStroke = isWinner ? _winnerStrokePaint : _pawnStrokePaint;
 
       if (isWinner) {
-        canvas.drawCircle(
-          pawnPos,
-          6.5,
-          Paint()..color = AppColors.rankGold.withValues(alpha: 0.45),
-        );
+        canvas.drawCircle(pawnPos, 6.5, _winnerHaloPaint);
       }
 
-      canvas.drawCircle(
-        pawnPos + const Offset(0, 1.0),
-        4.2,
-        Paint()..color = Colors.black.withValues(alpha: 0.24),
-      );
+      canvas.drawCircle(pawnPos + const Offset(0, 1.0), 4.2, _pawnShadowPaint);
 
-      final double s = compact ? 0.88 : 1.0;
       final Path body = Path()
         ..moveTo(pawnPos.dx - 3.8 * s, pawnPos.dy + 4.2 * s)
         ..lineTo(pawnPos.dx + 3.8 * s, pawnPos.dy + 4.2 * s)
         ..lineTo(pawnPos.dx + 2.3 * s, pawnPos.dy - 0.5 * s)
         ..lineTo(pawnPos.dx - 2.3 * s, pawnPos.dy - 0.5 * s)
         ..close();
-      canvas.drawPath(body, Paint()..color = pawnColor);
-      canvas.drawPath(
-        body,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 0.85
-          ..color = isWinner ? AppColors.rankGold : Colors.black87,
-      );
+      canvas.drawPath(body, pawnFill);
+      canvas.drawPath(body, pawnStroke);
 
-      canvas.drawCircle(
-        Offset(pawnPos.dx, pawnPos.dy - 2.3 * s),
-        2.3 * s,
-        Paint()..color = pawnColor,
-      );
-      canvas.drawCircle(
-        Offset(pawnPos.dx, pawnPos.dy - 2.3 * s),
-        2.3 * s,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 0.85
-          ..color = isWinner ? AppColors.rankGold : Colors.black87,
-      );
+      final Offset headPos = Offset(pawnPos.dx, pawnPos.dy - 2.3 * s);
+      canvas.drawCircle(headPos, 2.3 * s, pawnFill);
+      canvas.drawCircle(headPos, 2.3 * s, pawnStroke);
     }
   }
 
   Path _hexPath(Offset center, double radius) {
     final Path path = Path();
     for (int i = 0; i < 6; i++) {
-      final double a = (math.pi / 3) * i - (math.pi / 6);
-      final double x = center.dx + radius * math.cos(a);
-      final double y = center.dy + radius * math.sin(a);
+      final unit = _unitHexPoints[i];
+      final double x = center.dx + radius * unit.dx;
+      final double y = center.dy + radius * unit.dy;
       if (i == 0) {
         path.moveTo(x, y);
       } else {

@@ -22,22 +22,35 @@ class CatanHexBackground extends StatelessWidget {
 class _CatanHexMosaicPainter extends CustomPainter {
   const _CatanHexMosaicPainter();
 
+  static final Paint _bgPaint = Paint()..color = AppColors.parchmentBase;
+  static final Paint _strokePaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..color = AppColors.primaryBrick.withValues(
+      alpha: AppConstants.hexStrokeAlpha,
+    )
+    ..strokeWidth = AppConstants.hexStrokeWidth;
+  static final List<Paint> _palettePaints = AppColors.resourcePalette
+      .map(
+        (c) => Paint()
+          ..style = PaintingStyle.fill
+          ..color = c.withValues(alpha: AppConstants.hexColorAlpha),
+      )
+      .toList(growable: false);
+  static final List<Offset> _hexOffsets = List<Offset>.generate(6, (i) {
+    final double angle = (math.pi / 3) * i - (math.pi / 6);
+    return Offset(
+      AppConstants.hexRadius * math.cos(angle),
+      AppConstants.hexRadius * math.sin(angle),
+    );
+  }, growable: false);
+
   @override
   void paint(Canvas canvas, Size size) {
-    final Paint bgPaint = Paint()..color = AppColors.parchmentBase;
-    canvas.drawRect(Offset.zero & size, bgPaint);
+    canvas.drawRect(Offset.zero & size, _bgPaint);
 
     const double radius = AppConstants.hexRadius;
     final double hexWidth = math.sqrt(3) * radius;
     const double vertDist = 1.5 * radius;
-
-    final Paint fillPaint = Paint()..style = PaintingStyle.fill;
-    final Paint strokePaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..color = AppColors.primaryBrick.withValues(
-        alpha: AppConstants.hexStrokeAlpha,
-      )
-      ..strokeWidth = AppConstants.hexStrokeWidth;
 
     int row = 0;
     for (double y = 0; y < size.height + radius * 2; y += vertDist) {
@@ -46,16 +59,11 @@ class _CatanHexMosaicPainter extends CustomPainter {
       for (double x = -hexWidth / 2 + offsetX;
           x < size.width + hexWidth;
           x += hexWidth) {
-        final Path hexPath = _createPointyHexPath(x, y, radius);
+        final Path hexPath = _createPointyHexPath(x, y);
+        final int colorIndex = (row * 3 + col * 2) % _palettePaints.length;
 
-        final int colorIndex =
-            (row * 3 + col * 2) % AppColors.resourcePalette.length;
-        fillPaint.color = AppColors.resourcePalette[colorIndex].withValues(
-          alpha: AppConstants.hexColorAlpha,
-        );
-
-        canvas.drawPath(hexPath, fillPaint);
-        canvas.drawPath(hexPath, strokePaint);
+        canvas.drawPath(hexPath, _palettePaints[colorIndex]);
+        canvas.drawPath(hexPath, _strokePaint);
 
         col++;
       }
@@ -63,17 +71,11 @@ class _CatanHexMosaicPainter extends CustomPainter {
     }
   }
 
-  Path _createPointyHexPath(double cx, double cy, double r) {
-    final Path path = Path();
-    for (int i = 0; i < 6; i++) {
-      final double angle = (math.pi / 3) * i - (math.pi / 6);
-      final double x = cx + r * math.cos(angle);
-      final double y = cy + r * math.sin(angle);
-      if (i == 0) {
-        path.moveTo(x, y);
-      } else {
-        path.lineTo(x, y);
-      }
+  Path _createPointyHexPath(double cx, double cy) {
+    final Path path = Path()
+      ..moveTo(cx + _hexOffsets[0].dx, cy + _hexOffsets[0].dy);
+    for (int i = 1; i < 6; i++) {
+      path.lineTo(cx + _hexOffsets[i].dx, cy + _hexOffsets[i].dy);
     }
     path.close();
     return path;
